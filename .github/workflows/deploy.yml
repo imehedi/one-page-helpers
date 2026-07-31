@@ -1,10 +1,18 @@
-# Builds every app under apps/* from TypeScript source with full quality gates
-# (typecheck, unit tests, jsdom smoke test), then assembles and deploys the
-# static site: landing page at the root, each app at /apps/<name>/.
+# Builds every helper under apps/* from source with full quality gates
+# (typecheck, unit tests, jsdom smoke test), derives the next semantic version
+# from Conventional Commits, stamps it into the deployed pages, publishes a
+# GitHub release, and deploys the site.
 #
+# Layout: landing page at /, each helper at /apps/<name>/.
 # One-time repo setup: Settings -> Pages -> Source: "GitHub Actions".
+#
+# Commit convention (drives the version bump):
+#   feat: ...                              -> minor
+#   fix: / perf: / refactor: / revert:     -> patch
+#   feat!: ... or a BREAKING CHANGE footer -> major
+#   docs: / chore: / ci: / test:           -> no release; the site still redeploys
 
-name: Deploy to GitHub Pages
+name: Build, release and deploy
 
 on:
   push:
@@ -12,7 +20,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write # tag and publish releases
   pages: write
   id-token: write
 
@@ -29,6 +37,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # full history and tags, so the version can be derived
 
       - name: Set up Node
         uses: actions/setup-node@v4
@@ -37,7 +47,28 @@ jobs:
           cache: npm
           cache-dependency-path: "**/package-lock.json"
 
-      - name: Build all apps (typecheck, test, build, smoke-test)
+      - name: Test the release tooling
+        run: node scripts/version.test.mjs
+
+      - name: Determine version
+        id: version
+        run: |
+          set -euo pipefail
+          json=$(node scripts/next-version.mjs --json)
+          echo "resolved: $json"
+          next=$(node -p "JSON.parse(process.argv[1]).next" "$json")
+          bump=$(node -p "String(JSON.parse(process.argv[1]).bump)" "$json")
+          echo "version=$next" >> "$GITHUB_OUTPUT"
+          echo "bump=$bump" >> "$GITHUB_OUTPUT"
+          if git rev-parse "v$next" >/dev/null 2>&1; then
+            echo "release=false" >> "$GITHUB_OUTPUT"
+            echo "v$next is already tagged; deploying without cutting a release."
+          else
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          fi
+          echo "### Release: v$next (bump: $bump)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Build all helpers (typecheck, test, build, smoke-test)
         run: |
           set -euo pipefail
           for dir in apps/*/; do
@@ -62,6 +93,11 @@ jobs:
             fi
           done
 
+      - name: Stamp the version into the deployed pages
+        run: |
+          node scripts/stamp-build.mjs _site "${{ steps.version.outputs.version }}" \
+            "${{ github.server_url }}/${{ github.repository }}"
+
       - name: Configure Pages
         uses: actions/configure-pages@v5
 
@@ -73,3 +109,20 @@ jobs:
       - name: Deploy
         id: deployment
         uses: actions/deploy-pages@v4
+
+      # Only after a successful deploy, so a tag always corresponds to a live site.
+      - name: Tag and publish the release
+        if: steps.version.outputs.release == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "v$VERSION" -m "v$VERSION"
+          git push origin "v$VERSION"
+          gh release create "v$VERSION" \
+            --title "v$VERSION" \
+            --generate-notes \
+            --latest

@@ -160,6 +160,11 @@ document.querySelector('#btn-theme').click();
 ok(root.getAttribute('data-theme') === null, 'toggle switches back to light');
 ok(/data-theme="dark"/.test(html), 'dark theme tokens present in the stylesheet');
 
+// Build tag: unstamped locally, and shaped so CI can stamp it.
+const version = document.querySelector('footer .version');
+ok(version !== null, 'footer carries a version element');
+ok(version.textContent.trim() === 'local build', `local build label, got "${version?.textContent}"`);
+
 // Analytics tag present on the built page.
 ok(html.includes('G-PNL7YF93WL'), 'analytics measurement id present');
 ok(html.includes('googletagmanager.com/gtag/js'), 'gtag script referenced');
