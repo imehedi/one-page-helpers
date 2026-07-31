@@ -3,6 +3,8 @@
 // results, and persists tier configuration to sessionStorage.
 
 import {
+  BENCHMARKS,
+  Benchmark,
   METALS,
   NINES_LADDER,
   PERIODS,
@@ -38,6 +40,7 @@ import { parseXlsxTiers } from './xlsx';
 declare const __TEMPLATE_B64__: string;
 
 const STORAGE_KEY = 'slacalc.v1.tiers';
+const THEME_KEY = 'slacalc.theme';
 const NINES_PRESETS = [99, 99.5, 99.9, 99.95, 99.99, 99.999];
 const MONTH_HOURS = periodById('month').hours;
 
@@ -77,6 +80,8 @@ const el = {
   tierBody: $<HTMLTableSectionElement>('#tier-body'),
   tierEmpty: $<HTMLElement>('#tier-empty'),
   tableWrap: $<HTMLElement>('.table-wrap'),
+  benchGrid: $<HTMLElement>('#bench-grid'),
+  btnTheme: $<HTMLButtonElement>('#btn-theme'),
   btnAddTier: $<HTMLButtonElement>('#btn-add-tier'),
   btnEmptyAdd: $<HTMLButtonElement>('#btn-empty-add'),
   btnEmptyUpload: $<HTMLButtonElement>('#btn-empty-upload'),
@@ -117,6 +122,13 @@ const ESC_MAP: Record<string, string> = {
 
 function esc(s: string): string {
   return s.replace(/[&<>"']/g, (c) => ESC_MAP[c] ?? c);
+}
+
+/** Guarded: scrollIntoView is absent in some non-browser DOM implementations. */
+function scrollToConverter(): void {
+  if (typeof el.converter.scrollIntoView === 'function') {
+    el.converter.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
 }
 
 function status(msg: string, isError = false): void {
@@ -188,13 +200,36 @@ const rWindowRefs: WindowRefs = {
 // Converter rendering
 // ---------------------------------------------------------------------------
 
+/**
+ * Vertical ladder: most stringent target at the top, so climbing means adding
+ * a nine. Bar length is log-scaled — on a linear scale five nines would be an
+ * invisible sliver next to 90%.
+ */
 function ladderHtml(weekly: number, currentStop: number | null): string {
-  const stops = NINES_LADDER.map((stop) => {
-    const budget = formatDuration(errorBudgetMinutes(stop, MONTH_HOURS, weekly));
-    const cls = currentStop !== null && Math.abs(stop - currentStop) < 1e-9 ? ' is-current' : '';
-    return `<div class="stop${cls}"><span class="pct">${stop}%</span><span class="bud">${budget}</span></div>`;
-  }).join('');
-  return `<p class="ladder-k">Nines ladder &middot; budget per month at this window</p><div class="ladder">${stops}</div>`;
+  const rows = [...NINES_LADDER]
+    .sort((a, b) => b - a)
+    .map((stop) => ({ stop, budget: errorBudgetMinutes(stop, MONTH_HOURS, weekly) }));
+
+  const logs = rows.map((r) => Math.log10(Math.max(r.budget, 1 / 60)));
+  const lo = Math.min(...logs);
+  const hi = Math.max(...logs);
+  const span = hi - lo || 1;
+
+  const rungs = rows
+    .map((r, i) => {
+      const width = 4 + (((logs[i] ?? lo) - lo) / span) * 96;
+      const current = currentStop !== null && Math.abs(r.stop - currentStop) < 1e-9;
+      return `<div class="rung${current ? ' is-current' : ''}">
+        <span class="rung-pct">${r.stop}%</span>
+        <span class="rung-bar"><i style="width:${width.toFixed(1)}%"></i></span>
+        <span class="rung-bud">${formatDuration(r.budget)}</span>
+      </div>`;
+    })
+    .join('');
+
+  return `<p class="ladder-k">Nines ladder</p>
+    <p class="ladder-sub">Downtime budget per month at this service window; bar length is log-scaled.</p>
+    <div class="ladder">${rungs}</div>`;
 }
 
 function periodTableHtml(
@@ -546,7 +581,7 @@ function handleUse(t: Tier): void {
     el.fWindowCustomWrap.hidden = false;
   }
   renderModeUI();
-  el.converter.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  scrollToConverter();
   status(`Loaded "${t.name}" into the converter`);
 }
 
@@ -648,6 +683,82 @@ function handleEditorSubmit(form: HTMLFormElement): void {
   renderTiers();
   renderResults();
   status(`Saved "${tier.name}" to this session`);
+}
+
+// ---------------------------------------------------------------------------
+// Benchmarks
+// ---------------------------------------------------------------------------
+
+function benchmarkHtml(b: Benchmark): string {
+  const figure = b.availability === null ? (b.display ?? '—') : `${formatAvailability(b.availability)}%`;
+  const budget =
+    b.availability === null
+      ? 'durability, not uptime'
+      : b.availability >= 100
+        ? 'zero budget, by definition'
+        : `${formatDuration(errorBudgetMinutes(b.availability, MONTH_HOURS, b.weeklyServiceHours))} / month`;
+  const nines = b.availability === null ? '11 nines' : `${formatNines(ninesOf(b.availability))} nines`;
+  const clickable = b.availability !== null && b.availability < 100;
+  const tag = clickable ? 'button' : 'div';
+  const attrs = clickable
+    ? ` type="button" data-bench="${b.id}"`
+    : ' aria-disabled="true"';
+
+  return `<${tag} class="bench${clickable ? '' : ' is-static'}"${attrs}>
+    <span class="bench-fig">${figure}</span>
+    <span class="bench-meta">${nines} &middot; ${budget}</span>
+    <span class="bench-name">${esc(b.label)}</span>
+    <span class="bench-org">${esc(b.org)}${b.weeklyServiceHours !== 168 ? ` &middot; ${serviceLabel(b.weeklyServiceHours)}` : ''}</span>
+    <span class="bench-note">${esc(b.note)}</span>
+  </${tag}>`;
+}
+
+function renderBenchmarks(): void {
+  el.benchGrid.innerHTML = BENCHMARKS.map(benchmarkHtml).join('');
+}
+
+function loadBenchmark(b: Benchmark): void {
+  if (b.availability === null) return;
+  mode = 'forward';
+  el.fAvailability.value = String(b.availability);
+  if ([168, 60, 40].includes(b.weeklyServiceHours)) {
+    el.fWindow.value = String(b.weeklyServiceHours);
+    el.fWindowCustomWrap.hidden = true;
+  } else {
+    el.fWindow.value = 'custom';
+    el.fWindowCustom.value = String(b.weeklyServiceHours);
+    el.fWindowCustomWrap.hidden = false;
+  }
+  renderModeUI();
+  scrollToConverter();
+  status(`Loaded ${b.label} (${formatAvailability(b.availability)}%) into the converter`);
+}
+
+// ---------------------------------------------------------------------------
+// Theme
+// ---------------------------------------------------------------------------
+
+function isDark(): boolean {
+  return document.documentElement.getAttribute('data-theme') === 'dark';
+}
+
+function syncThemeButton(): void {
+  const dark = isDark();
+  const next = dark ? 'light' : 'dark';
+  el.btnTheme.setAttribute('aria-label', `Switch to ${next} theme`);
+  el.btnTheme.setAttribute('aria-pressed', String(dark));
+}
+
+function toggleTheme(): void {
+  const dark = !isDark();
+  if (dark) document.documentElement.setAttribute('data-theme', 'dark');
+  else document.documentElement.removeAttribute('data-theme');
+  try {
+    localStorage.setItem(THEME_KEY, dark ? 'dark' : 'light');
+  } catch {
+    /* storage blocked; the choice simply will not persist */
+  }
+  syncThemeButton();
 }
 
 // ---------------------------------------------------------------------------
@@ -873,6 +984,14 @@ function wireEvents(): void {
     el.fileImport.value = '';
   });
   el.btnReset.addEventListener('click', clearTiers);
+  el.btnTheme.addEventListener('click', toggleTheme);
+
+  el.benchGrid.addEventListener('click', (e) => {
+    const card = (e.target as HTMLElement).closest<HTMLElement>('[data-bench]');
+    if (!card) return;
+    const b = BENCHMARKS.find((x) => x.id === card.dataset.bench);
+    if (b) loadBenchmark(b);
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -880,6 +999,8 @@ function wireEvents(): void {
 // ---------------------------------------------------------------------------
 
 buildNinesChips();
+renderBenchmarks();
+syncThemeButton();
 wireEvents();
 renderModeUI();
 renderTiers();

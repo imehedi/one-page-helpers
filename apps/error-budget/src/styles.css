@@ -38,9 +38,44 @@
   --maxw: 1240px;
 }
 
+/* Dark theme: the same blue signature inverted — deep navy ground, pale blue
+   ink, accents lifted to keep contrast on a dark surface. */
+:root[data-theme="dark"] {
+  --bg: #0b1729;
+  --wash: #12233c;
+  --pale: #1a2d4a;
+  --ink: #e9eff8;
+  --ink-2: #adc0da;
+  --ink-3: #889fb0;
+  --line: #1c3050;
+  --line-strong: #2b4468;
+
+  --accent: #7aa6e6;
+  --accent-strong: #a8c6f0;
+  --cornflower: #6f9fe0;
+  --steel: #46618a;
+  --accent-soft: #17293f;
+  --accent-ink: #0b1729;
+
+  --danger: #e58a7d;
+  --danger-soft: #2b1a1a;
+
+  --bronze: #c8934f;
+  --silver: #a6aeb8;
+  --gold: #d3ad3e;
+  --platinum: #8ba6be;
+
+  color-scheme: dark;
+}
+
 /* ---------- base ---------- */
 
 *, *::before, *::after { box-sizing: border-box; }
+
+/* The [hidden] attribute must beat every layout rule below. Without this,
+   `display: flex` on .panes form, .field, and .empty overrides the user-agent
+   [hidden] rule and the element stays on screen. */
+[hidden] { display: none !important; }
 
 html { color-scheme: light; }
 
@@ -105,13 +140,17 @@ button { font: inherit; color: inherit; }
 
 /* ---------- layout ---------- */
 
-main {
+/* Each section is a full-bleed band with its own ground, alternating between
+   the page background and the wash so the three tasks read as separate. */
+.band { border-top: 1px solid var(--line-strong); }
+.band-a { background: var(--bg); }
+.band-b { background: var(--wash); }
+
+.band-inner {
   max-width: var(--maxw);
   margin: 0 auto;
-  padding: 0 32px 48px;
+  padding: 34px 32px 48px;
 }
-
-section { border-top: 1px solid var(--line-strong); padding: 26px 0 40px; }
 
 .sec-head {
   display: flex;
@@ -167,6 +206,17 @@ footer p { max-width: 88ch; }
   border-color: var(--danger);
   color: var(--accent-ink);
 }
+
+.btn-icon {
+  padding: 7px 9px;
+  display: inline-flex;
+  align-items: center;
+  color: var(--ink-2);
+}
+.btn-icon:hover { color: var(--ink); }
+.btn-icon .ico-moon { display: none; }
+:root[data-theme="dark"] .btn-icon .ico-sun { display: none; }
+:root[data-theme="dark"] .btn-icon .ico-moon { display: block; }
 
 .link {
   appearance: none;
@@ -228,6 +278,14 @@ footer p { max-width: 88ch; }
 
 .panes form { display: flex; flex-direction: column; gap: 22px; }
 
+.pane-lead {
+  color: var(--ink-2);
+  font-size: 0.88rem;
+  max-width: 42ch;
+  padding-bottom: 2px;
+  border-bottom: 1px solid var(--line);
+}
+
 .field { display: flex; flex-direction: column; gap: 7px; }
 
 .field > label, .field > .lbl {
@@ -260,6 +318,10 @@ select {
   background-repeat: no-repeat;
   background-position: right 11px center;
   padding-right: 30px;
+}
+
+:root[data-theme="dark"] select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23adc0da' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E");
 }
 
 .input-suffix {
@@ -359,29 +421,123 @@ select {
 .hit .metal { margin-bottom: 0; }
 .none-note { color: var(--ink-2); font-size: 0.86rem; max-width: 44ch; }
 
-/* nines ladder */
+/* Nines ladder — rungs stacked vertically, most stringent at the top, so
+   climbing the ladder means adding a nine. Rung length is the downtime
+   budget on a log scale (linear would make five nines invisible). */
 
 .ladder-k {
   font-size: 0.76rem; font-weight: 500; letter-spacing: 0.05em;
-  text-transform: uppercase; color: var(--ink-2); margin-bottom: 10px;
+  text-transform: uppercase; color: var(--ink-2); margin-bottom: 4px;
 }
 
-.ladder { display: flex; gap: 0; overflow-x: auto; padding-bottom: 4px; }
+.ladder-sub { font-size: 0.78rem; color: var(--ink-3); margin-bottom: 14px; }
 
-.stop {
-  flex: 1 0 auto;
-  min-width: 76px;
-  padding: 9px 12px 7px 0;
-  border-top: 2px solid var(--line-strong);
-  transition: border-color 0.2s var(--ease);
+.ladder {
+  display: flex;
+  flex-direction: column;
+  border-left: 2px solid var(--line-strong);
+  padding-left: 0;
 }
 
-.stop .pct { display: block; font: 700 0.84rem/1.3 var(--font-mono); letter-spacing: -0.01em; }
-.stop .bud { display: block; font: 400 0.74rem/1.4 var(--font-mono); color: var(--ink-3); margin-top: 2px; }
+.rung {
+  display: grid;
+  grid-template-columns: 64px minmax(40px, 1fr) 82px;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 0 7px 14px;
+  position: relative;
+}
 
-.stop.is-current { border-top-color: var(--accent); }
-.stop.is-current .pct { color: var(--accent); }
-.stop.is-current .bud { color: var(--accent); }
+/* the rung itself, meeting the rail */
+.rung::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 9px;
+  height: 2px;
+  background: var(--line-strong);
+  transition: background-color 0.2s var(--ease);
+}
+
+.rung-pct {
+  font: 700 0.82rem/1.3 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+  color: var(--ink-2);
+}
+
+.rung-bar { display: block; height: 6px; background: var(--pale); border-radius: 3px; overflow: hidden; }
+.rung-bar i { display: block; height: 100%; background: var(--steel); border-radius: 3px; }
+
+.rung-bud {
+  font: 400 0.76rem/1.4 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-3);
+  text-align: right;
+}
+
+.rung.is-current::before { background: var(--accent); }
+.rung.is-current .rung-pct { color: var(--accent); }
+.rung.is-current .rung-bud { color: var(--ink-2); }
+.rung.is-current .rung-bar i { background: var(--accent); }
+
+/* ---------- benchmarks ---------- */
+
+.bench-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 1px;
+  background: var(--line);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.bench {
+  appearance: none;
+  border: 0;
+  background: var(--bg);
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  padding: 22px 24px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  cursor: pointer;
+  transition: background-color 0.16s var(--ease);
+}
+.bench:not(.is-static):hover { background: var(--wash); }
+.bench:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.bench.is-static { cursor: default; }
+
+.bench-fig {
+  font: 700 clamp(1.15rem, 2.2vw, 1.5rem)/1.1 var(--font-mono);
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.bench:not(.is-static):hover .bench-fig { color: var(--accent); }
+
+.bench-meta {
+  font: 400 0.74rem/1.5 var(--font-mono);
+  color: var(--cornflower);
+  margin-bottom: 8px;
+}
+
+.bench-name { font-weight: 700; font-size: 0.92rem; letter-spacing: -0.01em; }
+
+.bench-org {
+  font-size: 0.72rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  margin-bottom: 8px;
+}
+
+.bench-note { font-size: 0.82rem; color: var(--ink-2); max-width: 42ch; }
 
 /* ---------- tier table ---------- */
 

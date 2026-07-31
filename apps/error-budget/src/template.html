@@ -7,6 +7,14 @@
 <meta name="description" content="Convert availability targets into downtime budgets, price affordable downtime as an SLA, and manage session-scoped service-tier definitions.">
 <meta name="theme-color" content="#1e3a6e">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231e3a6e'/%3E%3Cpath d='M8 20a8 8 0 0 1 16 0' fill='none' stroke='%23ffffff' stroke-width='2.6' stroke-linecap='round'/%3E%3Ccircle cx='22.5' cy='13.5' r='2.2' fill='%23ffffff'/%3E%3C/svg%3E">
+<!-- Google tag (gtag.js) -->
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-PNL7YF93WL"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+  gtag('config', 'G-PNL7YF93WL');
+</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Ubuntu:wght@400;500;700&family=Ubuntu+Mono:wght@400;700&display=swap" rel="stylesheet">
@@ -14,6 +22,17 @@
 /*__CSS__*/
 </style>
 </head>
+<script>
+// Applied before first paint so the page never flashes the wrong theme.
+(function () {
+  try {
+    var saved = localStorage.getItem('slacalc.theme');
+    var dark = saved ? saved === 'dark'
+      : window.matchMedia('(prefers-color-scheme: dark)').matches;
+    if (dark) document.documentElement.setAttribute('data-theme', 'dark');
+  } catch (e) { /* storage blocked; light theme is a fine default */ }
+})();
+</script>
 <body>
 
 <header class="masthead">
@@ -29,6 +48,15 @@
     </div>
   </div>
   <div class="masthead-actions">
+    <button type="button" class="btn btn-icon" id="btn-theme" aria-label="Switch to dark theme" title="Switch theme">
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" width="17" height="17">
+        <g class="ico-sun" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <circle cx="12" cy="12" r="4.2"/>
+          <path d="M12 2.6v2.2M12 19.2v2.2M2.6 12h2.2M19.2 12h2.2M5.4 5.4l1.6 1.6M17 17l1.6 1.6M18.6 5.4L17 7M7 17l-1.6 1.6"/>
+        </g>
+        <path class="ico-moon" d="M20 14.2A8.2 8.2 0 0 1 9.8 4a8.4 8.4 0 1 0 10.2 10.2z" fill="currentColor"/>
+      </svg>
+    </button>
     <button type="button" class="btn" id="btn-export">Export JSON</button>
     <button type="button" class="btn" id="btn-import">Import</button>
     <input type="file" id="file-import" accept=".json,.xlsx,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
@@ -37,141 +65,164 @@
 </header>
 
 <main>
-  <section class="converter" aria-labelledby="conv-title">
-    <div class="sec-head">
-      <div>
-        <h2 id="conv-title">Converter</h2>
-        <p class="sec-sub">Turn a nines target into a downtime budget, or price an affordable outage as an SLA.</p>
+  <section class="band band-a converter" aria-labelledby="conv-title">
+  <div class="band-inner">
+      <div class="sec-head">
+        <div>
+          <h2 id="conv-title">Converter</h2>
+          <p class="sec-sub">Two viewpoints on the same arithmetic: start from the commitment you have made, or from the downtime you can absorb.</p>
+        </div>
+        <div class="segmented" role="tablist" aria-label="Conversion direction" id="mode-tabs">
+          <button type="button" role="tab" id="tab-forward" aria-selected="true" aria-controls="pane-forward">Nines &rarr; Budget</button>
+          <button type="button" role="tab" id="tab-reverse" aria-selected="false" aria-controls="pane-reverse" tabindex="-1">Budget &rarr; Nines</button>
+        </div>
       </div>
-      <div class="segmented" role="tablist" aria-label="Conversion direction" id="mode-tabs">
-        <button type="button" role="tab" id="tab-forward" aria-selected="true" aria-controls="pane-forward">Nines &rarr; budget</button>
-        <button type="button" role="tab" id="tab-reverse" aria-selected="false" aria-controls="pane-reverse" tabindex="-1">Budget &rarr; SLA</button>
-      </div>
-    </div>
 
-    <div class="conv-grid">
-      <div class="panes">
-        <form id="pane-forward" role="tabpanel" aria-labelledby="tab-forward" novalidate>
-          <div class="field">
-            <label for="f-availability">Availability target</label>
-            <div class="input-suffix">
-              <input id="f-availability" type="number" inputmode="decimal" min="0" max="100" step="any" value="99.9" autocomplete="off">
-              <span aria-hidden="true">%</span>
-            </div>
-            <p class="err" id="f-availability-err" hidden></p>
-          </div>
-          <div class="field">
-            <span class="lbl" id="f-nines-lbl">Common targets</span>
-            <div class="chips" id="f-nines" role="group" aria-labelledby="f-nines-lbl"></div>
-          </div>
-          <div class="field">
-            <label for="f-window">Service window</label>
-            <select id="f-window">
-              <option value="168" selected>24 &times; 365 (168 h/wk)</option>
-              <option value="60">Weekdays 07:00&ndash;19:00 (60 h/wk)</option>
-              <option value="40">Weekdays 09:00&ndash;17:00 (40 h/wk)</option>
-              <option value="custom">Custom&hellip;</option>
-            </select>
-            <div class="custom-wrap" id="f-window-custom-wrap" hidden>
-              <label class="sr-only" for="f-window-custom">Custom service hours per week</label>
-              <div class="input-suffix narrow">
-                <input id="f-window-custom" type="number" min="1" max="168" step="1" value="168">
-                <span aria-hidden="true">h / week</span>
+      <div class="conv-grid">
+        <div class="panes">
+          <form id="pane-forward" role="tabpanel" aria-labelledby="tab-forward" novalidate>
+            <p class="pane-lead">You know the availability you have committed to. Find the downtime it permits.</p>
+            <div class="field">
+              <label for="f-availability">Availability target</label>
+              <div class="input-suffix">
+                <input id="f-availability" type="number" inputmode="decimal" min="0" max="100" step="any" value="99.9" autocomplete="off">
+                <span aria-hidden="true">%</span>
               </div>
+              <p class="err" id="f-availability-err" hidden></p>
             </div>
-            <p class="err" id="f-window-err" hidden></p>
-          </div>
-        </form>
-
-        <form id="pane-reverse" role="tabpanel" aria-labelledby="tab-reverse" hidden novalidate>
-          <div class="field">
-            <label for="r-amount">Affordable downtime</label>
-            <div class="row">
-              <input id="r-amount" type="number" inputmode="decimal" min="0" step="any" value="4" autocomplete="off">
-              <select id="r-unit" aria-label="Downtime unit">
-                <option value="1">minutes</option>
-                <option value="60" selected>hours</option>
-                <option value="1440">days</option>
-              </select>
-              <span class="per" aria-hidden="true">per</span>
-              <select id="r-period" aria-label="Per period">
-                <option value="day">day</option>
-                <option value="week">week</option>
-                <option value="month" selected>month</option>
-                <option value="quarter">quarter</option>
-                <option value="year">year</option>
-              </select>
+            <div class="field">
+              <span class="lbl" id="f-nines-lbl">Common targets</span>
+              <div class="chips" id="f-nines" role="group" aria-labelledby="f-nines-lbl"></div>
             </div>
-            <p class="err" id="r-err" hidden></p>
-          </div>
-          <div class="field">
-            <label for="r-window">Service window</label>
-            <select id="r-window">
-              <option value="168" selected>24 &times; 365 (168 h/wk)</option>
-              <option value="60">Weekdays 07:00&ndash;19:00 (60 h/wk)</option>
-              <option value="40">Weekdays 09:00&ndash;17:00 (40 h/wk)</option>
-              <option value="custom">Custom&hellip;</option>
-            </select>
-            <div class="custom-wrap" id="r-window-custom-wrap" hidden>
-              <label class="sr-only" for="r-window-custom">Custom service hours per week</label>
-              <div class="input-suffix narrow">
-                <input id="r-window-custom" type="number" min="1" max="168" step="1" value="168">
-                <span aria-hidden="true">h / week</span>
+            <div class="field">
+              <label for="f-window">Service window</label>
+              <select id="f-window">
+                <option value="168" selected>24 &times; 365 (168 h/wk)</option>
+                <option value="60">Weekdays 07:00&ndash;19:00 (60 h/wk)</option>
+                <option value="40">Weekdays 09:00&ndash;17:00 (40 h/wk)</option>
+                <option value="custom">Custom&hellip;</option>
+              </select>
+              <div class="custom-wrap" id="f-window-custom-wrap" hidden>
+                <label class="sr-only" for="f-window-custom">Custom service hours per week</label>
+                <div class="input-suffix narrow">
+                  <input id="f-window-custom" type="number" min="1" max="168" step="1" value="168">
+                  <span aria-hidden="true">h / week</span>
+                </div>
               </div>
+              <p class="err" id="f-window-err" hidden></p>
             </div>
-            <p class="err" id="r-window-err" hidden></p>
-          </div>
-        </form>
-      </div>
+          </form>
 
-      <div class="results" id="results" aria-live="polite"></div>
-    </div>
+          <form id="pane-reverse" role="tabpanel" aria-labelledby="tab-reverse" hidden novalidate>
+            <p class="pane-lead">You know the downtime the business can absorb. Find the availability it demands.</p>
+            <div class="field">
+              <label for="r-amount">Affordable downtime</label>
+              <div class="row">
+                <input id="r-amount" type="number" inputmode="decimal" min="0" step="any" value="4" autocomplete="off">
+                <select id="r-unit" aria-label="Downtime unit">
+                  <option value="1">minutes</option>
+                  <option value="60" selected>hours</option>
+                  <option value="1440">days</option>
+                </select>
+                <span class="per" aria-hidden="true">per</span>
+                <select id="r-period" aria-label="Per period">
+                  <option value="day">day</option>
+                  <option value="week">week</option>
+                  <option value="month" selected>month</option>
+                  <option value="quarter">quarter</option>
+                  <option value="year">year</option>
+                </select>
+              </div>
+              <p class="err" id="r-err" hidden></p>
+            </div>
+            <div class="field">
+              <label for="r-window">Service window</label>
+              <select id="r-window">
+                <option value="168" selected>24 &times; 365 (168 h/wk)</option>
+                <option value="60">Weekdays 07:00&ndash;19:00 (60 h/wk)</option>
+                <option value="40">Weekdays 09:00&ndash;17:00 (40 h/wk)</option>
+                <option value="custom">Custom&hellip;</option>
+              </select>
+              <div class="custom-wrap" id="r-window-custom-wrap" hidden>
+                <label class="sr-only" for="r-window-custom">Custom service hours per week</label>
+                <div class="input-suffix narrow">
+                  <input id="r-window-custom" type="number" min="1" max="168" step="1" value="168">
+                  <span aria-hidden="true">h / week</span>
+                </div>
+              </div>
+              <p class="err" id="r-window-err" hidden></p>
+            </div>
+          </form>
+        </div>
+
+        <div class="results" id="results" aria-live="polite"></div>
+      </div>
+  
+  </div>
   </section>
 
-  <section class="tiers" aria-labelledby="tiers-title">
-    <div class="sec-head">
-      <div>
-        <h2 id="tiers-title">Service tiers</h2>
-        <p class="sec-sub">Define your organisation's SLA classes by hand or import them from the Excel template. Everything lives in this tab's session only.</p>
+  <section class="band band-b tiers" aria-labelledby="tiers-title">
+  <div class="band-inner">
+      <div class="sec-head">
+        <div>
+          <h2 id="tiers-title">Service tiers</h2>
+          <p class="sec-sub">Define your organisation's SLA classes by hand or import them from the Excel template. Everything lives in this tab's session only.</p>
+        </div>
+        <button type="button" class="btn btn-primary" id="btn-add-tier">Add tier</button>
       </div>
-      <button type="button" class="btn btn-primary" id="btn-add-tier">Add tier</button>
-    </div>
-    <div class="table-wrap">
-      <table class="tier-table">
-        <caption class="sr-only">Configured SLA tiers</caption>
-        <thead>
-          <tr>
-            <th scope="col">Tier</th>
-            <th scope="col">Service window</th>
-            <th scope="col" class="num">Availability</th>
-            <th scope="col" class="num">Budget / month</th>
-            <th scope="col" class="num">RTO</th>
-            <th scope="col" class="num">RPO</th>
-            <th scope="col">Continuity</th>
-            <th scope="col">Ticket</th>
-            <th scope="col"><span class="sr-only">Actions</span></th>
-          </tr>
-        </thead>
-        <tbody id="tier-body"></tbody>
-      </table>
-    </div>
-    <div class="empty" id="tier-empty" hidden>
-      <p class="empty-title">No tiers in this session yet</p>
-      <p class="empty-sub">Add each SLA class by hand, or download the Excel template,
-      fill in one row per tier, and upload it back. You can also import a JSON export
-      from a previous session.</p>
-      <div class="empty-actions">
-        <button type="button" class="btn btn-primary" id="btn-empty-add">Add a tier</button>
-        <button type="button" class="btn" id="btn-template">Download Excel template</button>
-        <button type="button" class="btn" id="btn-empty-upload">Upload Excel / JSON</button>
+      <div class="table-wrap">
+        <table class="tier-table">
+          <caption class="sr-only">Configured SLA tiers</caption>
+          <thead>
+            <tr>
+              <th scope="col">Tier</th>
+              <th scope="col">Service window</th>
+              <th scope="col" class="num">Availability</th>
+              <th scope="col" class="num">Budget / month</th>
+              <th scope="col" class="num">RTO</th>
+              <th scope="col" class="num">RPO</th>
+              <th scope="col">Continuity</th>
+              <th scope="col">Ticket</th>
+              <th scope="col"><span class="sr-only">Actions</span></th>
+            </tr>
+          </thead>
+          <tbody id="tier-body"></tbody>
+        </table>
       </div>
-    </div>
+      <div class="empty" id="tier-empty" hidden>
+        <p class="empty-title">No tiers in this session yet</p>
+        <p class="empty-sub">Add each SLA class by hand, or download the Excel template,
+        fill in one row per tier, and upload it back. You can also import a JSON export
+        from a previous session.</p>
+        <div class="empty-actions">
+          <button type="button" class="btn btn-primary" id="btn-empty-add">Add a tier</button>
+          <button type="button" class="btn" id="btn-template">Download Excel template</button>
+          <button type="button" class="btn" id="btn-empty-upload">Upload Excel / JSON</button>
+        </div>
+      </div>
+  
+  </div>
+  </section>
+
+  <section class="band band-a benchmarks" aria-labelledby="bench-title">
+  <div class="band-inner">
+      <div class="sec-head">
+        <div>
+          <h2 id="bench-title">Benchmarks worth knowing</h2>
+          <p class="sec-sub">Published commitments and industry folklore, for calibration. Select any one to load it into the converter.</p>
+        </div>
+      </div>
+      <div class="bench-grid" id="bench-grid"></div>
+  
+  </div>
   </section>
 </main>
 
 <footer>
   <p>Conventions: year = 365 days; month = year &divide; 12 (730 h); availability applies within the service window only.
   Tier data stays in this browser tab (sessionStorage) and is cleared when the tab closes.</p>
+  <p>Benchmark figures are the providers' own published SLA and design targets, current at the time of writing; check the
+  live SLA before quoting one in a contract. Entries marked as folklore are exactly that.</p>
 </footer>
 
 <p class="status" id="status" role="status" aria-live="polite"></p>

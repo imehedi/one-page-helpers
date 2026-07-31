@@ -2,6 +2,7 @@
 // Bundled by `node build.mjs --test`, executed with `node dist/test.cjs`.
 
 import {
+  BENCHMARKS,
   availabilityFromDowntime,
   defaultTiers,
   errorBudgetMinutes,
@@ -164,6 +165,37 @@ ok(rec.tier?.rtoMinutes === 480 && rec.tier?.rpoMinutes === 15, 'record parses o
 ok(tierFromRecord({ availability: '99' }).error !== undefined, 'nameless record errors');
 ok(tierFromRecord({ name: 'X', availability: '250' }).error !== undefined, 'bad availability errors');
 ok(tierFromRecord({ name: 'X', availability: '99', rto: 'gibberish' }).error !== undefined, 'bad RTO errors');
+
+// --- benchmarks -------------------------------------------------------------
+ok(BENCHMARKS.length >= 8, 'a useful number of benchmarks');
+ok(new Set(BENCHMARKS.map((b) => b.id)).size === BENCHMARKS.length, 'benchmark ids unique');
+ok(
+  BENCHMARKS.every(
+    (b) => b.availability === null || (b.availability > 0 && b.availability <= 100),
+  ),
+  'benchmark availabilities are valid percentages',
+);
+ok(
+  BENCHMARKS.every((b) => b.availability !== null || (b.display ?? '') !== ''),
+  'non-availability benchmarks carry a display figure',
+);
+ok(
+  BENCHMARKS.every((b) => b.weeklyServiceHours >= 1 && b.weeklyServiceHours <= 168),
+  'benchmark windows are in range',
+);
+ok(
+  BENCHMARKS.every((b) => b.note.length > 40 && b.org.length > 0 && b.label.length > 0),
+  'every benchmark carries an explanatory note, org and label',
+);
+
+// The two anchors of the set, checked as published figures.
+const s3 = BENCHMARKS.find((b) => b.id === 'bm-s3-durability');
+ok(s3?.availability === null && s3?.display === '99.999999999%', 'S3 durability is eleven nines and not an uptime figure');
+const hundred = BENCHMARKS.find((b) => b.id === 'bm-hundred');
+ok(hundred?.availability === 100, '100% benchmark present');
+close(errorBudgetMinutes(hundred?.availability ?? 0, 730, 168), 0, '100% budgets zero downtime');
+const ec2 = BENCHMARKS.find((b) => b.id === 'bm-ec2-multi-az');
+close(errorBudgetMinutes(ec2?.availability ?? 0, 730, 168), 4.38, 'EC2 multi-AZ is ~4.4 min/month');
 
 // --- period lookup ----------------------------------------------------------
 close(periodById('month').hours, 730, 'month is 730 h');

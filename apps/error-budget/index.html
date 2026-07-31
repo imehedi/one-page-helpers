@@ -7,6 +7,14 @@
 <meta name="description" content="Convert availability targets into downtime budgets, price affordable downtime as an SLA, and manage session-scoped service-tier definitions.">
 <meta name="theme-color" content="#1e3a6e">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231e3a6e'/%3E%3Cpath d='M8 20a8 8 0 0 1 16 0' fill='none' stroke='%23ffffff' stroke-width='2.6' stroke-linecap='round'/%3E%3Ccircle cx='22.5' cy='13.5' r='2.2' fill='%23ffffff'/%3E%3C/svg%3E">
+<!-- Google tag (gtag.js) -->
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-PNL7YF93WL"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+  gtag('config', 'G-PNL7YF93WL');
+</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Ubuntu:wght@400;500;700&family=Ubuntu+Mono:wght@400;700&display=swap" rel="stylesheet">
@@ -51,9 +59,44 @@
   --maxw: 1240px;
 }
 
+/* Dark theme: the same blue signature inverted — deep navy ground, pale blue
+   ink, accents lifted to keep contrast on a dark surface. */
+:root[data-theme="dark"] {
+  --bg: #0b1729;
+  --wash: #12233c;
+  --pale: #1a2d4a;
+  --ink: #e9eff8;
+  --ink-2: #adc0da;
+  --ink-3: #889fb0;
+  --line: #1c3050;
+  --line-strong: #2b4468;
+
+  --accent: #7aa6e6;
+  --accent-strong: #a8c6f0;
+  --cornflower: #6f9fe0;
+  --steel: #46618a;
+  --accent-soft: #17293f;
+  --accent-ink: #0b1729;
+
+  --danger: #e58a7d;
+  --danger-soft: #2b1a1a;
+
+  --bronze: #c8934f;
+  --silver: #a6aeb8;
+  --gold: #d3ad3e;
+  --platinum: #8ba6be;
+
+  color-scheme: dark;
+}
+
 /* ---------- base ---------- */
 
 *, *::before, *::after { box-sizing: border-box; }
+
+/* The [hidden] attribute must beat every layout rule below. Without this,
+   `display: flex` on .panes form, .field, and .empty overrides the user-agent
+   [hidden] rule and the element stays on screen. */
+[hidden] { display: none !important; }
 
 html { color-scheme: light; }
 
@@ -118,13 +161,17 @@ button { font: inherit; color: inherit; }
 
 /* ---------- layout ---------- */
 
-main {
+/* Each section is a full-bleed band with its own ground, alternating between
+   the page background and the wash so the three tasks read as separate. */
+.band { border-top: 1px solid var(--line-strong); }
+.band-a { background: var(--bg); }
+.band-b { background: var(--wash); }
+
+.band-inner {
   max-width: var(--maxw);
   margin: 0 auto;
-  padding: 0 32px 48px;
+  padding: 34px 32px 48px;
 }
-
-section { border-top: 1px solid var(--line-strong); padding: 26px 0 40px; }
 
 .sec-head {
   display: flex;
@@ -180,6 +227,17 @@ footer p { max-width: 88ch; }
   border-color: var(--danger);
   color: var(--accent-ink);
 }
+
+.btn-icon {
+  padding: 7px 9px;
+  display: inline-flex;
+  align-items: center;
+  color: var(--ink-2);
+}
+.btn-icon:hover { color: var(--ink); }
+.btn-icon .ico-moon { display: none; }
+:root[data-theme="dark"] .btn-icon .ico-sun { display: none; }
+:root[data-theme="dark"] .btn-icon .ico-moon { display: block; }
 
 .link {
   appearance: none;
@@ -241,6 +299,14 @@ footer p { max-width: 88ch; }
 
 .panes form { display: flex; flex-direction: column; gap: 22px; }
 
+.pane-lead {
+  color: var(--ink-2);
+  font-size: 0.88rem;
+  max-width: 42ch;
+  padding-bottom: 2px;
+  border-bottom: 1px solid var(--line);
+}
+
 .field { display: flex; flex-direction: column; gap: 7px; }
 
 .field > label, .field > .lbl {
@@ -273,6 +339,10 @@ select {
   background-repeat: no-repeat;
   background-position: right 11px center;
   padding-right: 30px;
+}
+
+:root[data-theme="dark"] select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23adc0da' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E");
 }
 
 .input-suffix {
@@ -372,29 +442,123 @@ select {
 .hit .metal { margin-bottom: 0; }
 .none-note { color: var(--ink-2); font-size: 0.86rem; max-width: 44ch; }
 
-/* nines ladder */
+/* Nines ladder — rungs stacked vertically, most stringent at the top, so
+   climbing the ladder means adding a nine. Rung length is the downtime
+   budget on a log scale (linear would make five nines invisible). */
 
 .ladder-k {
   font-size: 0.76rem; font-weight: 500; letter-spacing: 0.05em;
-  text-transform: uppercase; color: var(--ink-2); margin-bottom: 10px;
+  text-transform: uppercase; color: var(--ink-2); margin-bottom: 4px;
 }
 
-.ladder { display: flex; gap: 0; overflow-x: auto; padding-bottom: 4px; }
+.ladder-sub { font-size: 0.78rem; color: var(--ink-3); margin-bottom: 14px; }
 
-.stop {
-  flex: 1 0 auto;
-  min-width: 76px;
-  padding: 9px 12px 7px 0;
-  border-top: 2px solid var(--line-strong);
-  transition: border-color 0.2s var(--ease);
+.ladder {
+  display: flex;
+  flex-direction: column;
+  border-left: 2px solid var(--line-strong);
+  padding-left: 0;
 }
 
-.stop .pct { display: block; font: 700 0.84rem/1.3 var(--font-mono); letter-spacing: -0.01em; }
-.stop .bud { display: block; font: 400 0.74rem/1.4 var(--font-mono); color: var(--ink-3); margin-top: 2px; }
+.rung {
+  display: grid;
+  grid-template-columns: 64px minmax(40px, 1fr) 82px;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 0 7px 14px;
+  position: relative;
+}
 
-.stop.is-current { border-top-color: var(--accent); }
-.stop.is-current .pct { color: var(--accent); }
-.stop.is-current .bud { color: var(--accent); }
+/* the rung itself, meeting the rail */
+.rung::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 9px;
+  height: 2px;
+  background: var(--line-strong);
+  transition: background-color 0.2s var(--ease);
+}
+
+.rung-pct {
+  font: 700 0.82rem/1.3 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+  color: var(--ink-2);
+}
+
+.rung-bar { display: block; height: 6px; background: var(--pale); border-radius: 3px; overflow: hidden; }
+.rung-bar i { display: block; height: 100%; background: var(--steel); border-radius: 3px; }
+
+.rung-bud {
+  font: 400 0.76rem/1.4 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-3);
+  text-align: right;
+}
+
+.rung.is-current::before { background: var(--accent); }
+.rung.is-current .rung-pct { color: var(--accent); }
+.rung.is-current .rung-bud { color: var(--ink-2); }
+.rung.is-current .rung-bar i { background: var(--accent); }
+
+/* ---------- benchmarks ---------- */
+
+.bench-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 1px;
+  background: var(--line);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.bench {
+  appearance: none;
+  border: 0;
+  background: var(--bg);
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  padding: 22px 24px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  cursor: pointer;
+  transition: background-color 0.16s var(--ease);
+}
+.bench:not(.is-static):hover { background: var(--wash); }
+.bench:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.bench.is-static { cursor: default; }
+
+.bench-fig {
+  font: 700 clamp(1.15rem, 2.2vw, 1.5rem)/1.1 var(--font-mono);
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.bench:not(.is-static):hover .bench-fig { color: var(--accent); }
+
+.bench-meta {
+  font: 400 0.74rem/1.5 var(--font-mono);
+  color: var(--cornflower);
+  margin-bottom: 8px;
+}
+
+.bench-name { font-weight: 700; font-size: 0.92rem; letter-spacing: -0.01em; }
+
+.bench-org {
+  font-size: 0.72rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  margin-bottom: 8px;
+}
+
+.bench-note { font-size: 0.82rem; color: var(--ink-2); max-width: 42ch; }
 
 /* ---------- tier table ---------- */
 
@@ -584,6 +748,17 @@ tr.is-editing td { background: var(--wash); }
 }
 </style>
 </head>
+<script>
+// Applied before first paint so the page never flashes the wrong theme.
+(function () {
+  try {
+    var saved = localStorage.getItem('slacalc.theme');
+    var dark = saved ? saved === 'dark'
+      : window.matchMedia('(prefers-color-scheme: dark)').matches;
+    if (dark) document.documentElement.setAttribute('data-theme', 'dark');
+  } catch (e) { /* storage blocked; light theme is a fine default */ }
+})();
+</script>
 <body>
 
 <header class="masthead">
@@ -599,6 +774,15 @@ tr.is-editing td { background: var(--wash); }
     </div>
   </div>
   <div class="masthead-actions">
+    <button type="button" class="btn btn-icon" id="btn-theme" aria-label="Switch to dark theme" title="Switch theme">
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" width="17" height="17">
+        <g class="ico-sun" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <circle cx="12" cy="12" r="4.2"/>
+          <path d="M12 2.6v2.2M12 19.2v2.2M2.6 12h2.2M19.2 12h2.2M5.4 5.4l1.6 1.6M17 17l1.6 1.6M18.6 5.4L17 7M7 17l-1.6 1.6"/>
+        </g>
+        <path class="ico-moon" d="M20 14.2A8.2 8.2 0 0 1 9.8 4a8.4 8.4 0 1 0 10.2 10.2z" fill="currentColor"/>
+      </svg>
+    </button>
     <button type="button" class="btn" id="btn-export">Export JSON</button>
     <button type="button" class="btn" id="btn-import">Import</button>
     <input type="file" id="file-import" accept=".json,.xlsx,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
@@ -607,141 +791,164 @@ tr.is-editing td { background: var(--wash); }
 </header>
 
 <main>
-  <section class="converter" aria-labelledby="conv-title">
-    <div class="sec-head">
-      <div>
-        <h2 id="conv-title">Converter</h2>
-        <p class="sec-sub">Turn a nines target into a downtime budget, or price an affordable outage as an SLA.</p>
+  <section class="band band-a converter" aria-labelledby="conv-title">
+  <div class="band-inner">
+      <div class="sec-head">
+        <div>
+          <h2 id="conv-title">Converter</h2>
+          <p class="sec-sub">Two viewpoints on the same arithmetic: start from the commitment you have made, or from the downtime you can absorb.</p>
+        </div>
+        <div class="segmented" role="tablist" aria-label="Conversion direction" id="mode-tabs">
+          <button type="button" role="tab" id="tab-forward" aria-selected="true" aria-controls="pane-forward">Nines &rarr; Budget</button>
+          <button type="button" role="tab" id="tab-reverse" aria-selected="false" aria-controls="pane-reverse" tabindex="-1">Budget &rarr; Nines</button>
+        </div>
       </div>
-      <div class="segmented" role="tablist" aria-label="Conversion direction" id="mode-tabs">
-        <button type="button" role="tab" id="tab-forward" aria-selected="true" aria-controls="pane-forward">Nines &rarr; budget</button>
-        <button type="button" role="tab" id="tab-reverse" aria-selected="false" aria-controls="pane-reverse" tabindex="-1">Budget &rarr; SLA</button>
-      </div>
-    </div>
 
-    <div class="conv-grid">
-      <div class="panes">
-        <form id="pane-forward" role="tabpanel" aria-labelledby="tab-forward" novalidate>
-          <div class="field">
-            <label for="f-availability">Availability target</label>
-            <div class="input-suffix">
-              <input id="f-availability" type="number" inputmode="decimal" min="0" max="100" step="any" value="99.9" autocomplete="off">
-              <span aria-hidden="true">%</span>
-            </div>
-            <p class="err" id="f-availability-err" hidden></p>
-          </div>
-          <div class="field">
-            <span class="lbl" id="f-nines-lbl">Common targets</span>
-            <div class="chips" id="f-nines" role="group" aria-labelledby="f-nines-lbl"></div>
-          </div>
-          <div class="field">
-            <label for="f-window">Service window</label>
-            <select id="f-window">
-              <option value="168" selected>24 &times; 365 (168 h/wk)</option>
-              <option value="60">Weekdays 07:00&ndash;19:00 (60 h/wk)</option>
-              <option value="40">Weekdays 09:00&ndash;17:00 (40 h/wk)</option>
-              <option value="custom">Custom&hellip;</option>
-            </select>
-            <div class="custom-wrap" id="f-window-custom-wrap" hidden>
-              <label class="sr-only" for="f-window-custom">Custom service hours per week</label>
-              <div class="input-suffix narrow">
-                <input id="f-window-custom" type="number" min="1" max="168" step="1" value="168">
-                <span aria-hidden="true">h / week</span>
+      <div class="conv-grid">
+        <div class="panes">
+          <form id="pane-forward" role="tabpanel" aria-labelledby="tab-forward" novalidate>
+            <p class="pane-lead">You know the availability you have committed to. Find the downtime it permits.</p>
+            <div class="field">
+              <label for="f-availability">Availability target</label>
+              <div class="input-suffix">
+                <input id="f-availability" type="number" inputmode="decimal" min="0" max="100" step="any" value="99.9" autocomplete="off">
+                <span aria-hidden="true">%</span>
               </div>
+              <p class="err" id="f-availability-err" hidden></p>
             </div>
-            <p class="err" id="f-window-err" hidden></p>
-          </div>
-        </form>
-
-        <form id="pane-reverse" role="tabpanel" aria-labelledby="tab-reverse" hidden novalidate>
-          <div class="field">
-            <label for="r-amount">Affordable downtime</label>
-            <div class="row">
-              <input id="r-amount" type="number" inputmode="decimal" min="0" step="any" value="4" autocomplete="off">
-              <select id="r-unit" aria-label="Downtime unit">
-                <option value="1">minutes</option>
-                <option value="60" selected>hours</option>
-                <option value="1440">days</option>
-              </select>
-              <span class="per" aria-hidden="true">per</span>
-              <select id="r-period" aria-label="Per period">
-                <option value="day">day</option>
-                <option value="week">week</option>
-                <option value="month" selected>month</option>
-                <option value="quarter">quarter</option>
-                <option value="year">year</option>
-              </select>
+            <div class="field">
+              <span class="lbl" id="f-nines-lbl">Common targets</span>
+              <div class="chips" id="f-nines" role="group" aria-labelledby="f-nines-lbl"></div>
             </div>
-            <p class="err" id="r-err" hidden></p>
-          </div>
-          <div class="field">
-            <label for="r-window">Service window</label>
-            <select id="r-window">
-              <option value="168" selected>24 &times; 365 (168 h/wk)</option>
-              <option value="60">Weekdays 07:00&ndash;19:00 (60 h/wk)</option>
-              <option value="40">Weekdays 09:00&ndash;17:00 (40 h/wk)</option>
-              <option value="custom">Custom&hellip;</option>
-            </select>
-            <div class="custom-wrap" id="r-window-custom-wrap" hidden>
-              <label class="sr-only" for="r-window-custom">Custom service hours per week</label>
-              <div class="input-suffix narrow">
-                <input id="r-window-custom" type="number" min="1" max="168" step="1" value="168">
-                <span aria-hidden="true">h / week</span>
+            <div class="field">
+              <label for="f-window">Service window</label>
+              <select id="f-window">
+                <option value="168" selected>24 &times; 365 (168 h/wk)</option>
+                <option value="60">Weekdays 07:00&ndash;19:00 (60 h/wk)</option>
+                <option value="40">Weekdays 09:00&ndash;17:00 (40 h/wk)</option>
+                <option value="custom">Custom&hellip;</option>
+              </select>
+              <div class="custom-wrap" id="f-window-custom-wrap" hidden>
+                <label class="sr-only" for="f-window-custom">Custom service hours per week</label>
+                <div class="input-suffix narrow">
+                  <input id="f-window-custom" type="number" min="1" max="168" step="1" value="168">
+                  <span aria-hidden="true">h / week</span>
+                </div>
               </div>
+              <p class="err" id="f-window-err" hidden></p>
             </div>
-            <p class="err" id="r-window-err" hidden></p>
-          </div>
-        </form>
-      </div>
+          </form>
 
-      <div class="results" id="results" aria-live="polite"></div>
-    </div>
+          <form id="pane-reverse" role="tabpanel" aria-labelledby="tab-reverse" hidden novalidate>
+            <p class="pane-lead">You know the downtime the business can absorb. Find the availability it demands.</p>
+            <div class="field">
+              <label for="r-amount">Affordable downtime</label>
+              <div class="row">
+                <input id="r-amount" type="number" inputmode="decimal" min="0" step="any" value="4" autocomplete="off">
+                <select id="r-unit" aria-label="Downtime unit">
+                  <option value="1">minutes</option>
+                  <option value="60" selected>hours</option>
+                  <option value="1440">days</option>
+                </select>
+                <span class="per" aria-hidden="true">per</span>
+                <select id="r-period" aria-label="Per period">
+                  <option value="day">day</option>
+                  <option value="week">week</option>
+                  <option value="month" selected>month</option>
+                  <option value="quarter">quarter</option>
+                  <option value="year">year</option>
+                </select>
+              </div>
+              <p class="err" id="r-err" hidden></p>
+            </div>
+            <div class="field">
+              <label for="r-window">Service window</label>
+              <select id="r-window">
+                <option value="168" selected>24 &times; 365 (168 h/wk)</option>
+                <option value="60">Weekdays 07:00&ndash;19:00 (60 h/wk)</option>
+                <option value="40">Weekdays 09:00&ndash;17:00 (40 h/wk)</option>
+                <option value="custom">Custom&hellip;</option>
+              </select>
+              <div class="custom-wrap" id="r-window-custom-wrap" hidden>
+                <label class="sr-only" for="r-window-custom">Custom service hours per week</label>
+                <div class="input-suffix narrow">
+                  <input id="r-window-custom" type="number" min="1" max="168" step="1" value="168">
+                  <span aria-hidden="true">h / week</span>
+                </div>
+              </div>
+              <p class="err" id="r-window-err" hidden></p>
+            </div>
+          </form>
+        </div>
+
+        <div class="results" id="results" aria-live="polite"></div>
+      </div>
+  
+  </div>
   </section>
 
-  <section class="tiers" aria-labelledby="tiers-title">
-    <div class="sec-head">
-      <div>
-        <h2 id="tiers-title">Service tiers</h2>
-        <p class="sec-sub">Define your organisation's SLA classes by hand or import them from the Excel template. Everything lives in this tab's session only.</p>
+  <section class="band band-b tiers" aria-labelledby="tiers-title">
+  <div class="band-inner">
+      <div class="sec-head">
+        <div>
+          <h2 id="tiers-title">Service tiers</h2>
+          <p class="sec-sub">Define your organisation's SLA classes by hand or import them from the Excel template. Everything lives in this tab's session only.</p>
+        </div>
+        <button type="button" class="btn btn-primary" id="btn-add-tier">Add tier</button>
       </div>
-      <button type="button" class="btn btn-primary" id="btn-add-tier">Add tier</button>
-    </div>
-    <div class="table-wrap">
-      <table class="tier-table">
-        <caption class="sr-only">Configured SLA tiers</caption>
-        <thead>
-          <tr>
-            <th scope="col">Tier</th>
-            <th scope="col">Service window</th>
-            <th scope="col" class="num">Availability</th>
-            <th scope="col" class="num">Budget / month</th>
-            <th scope="col" class="num">RTO</th>
-            <th scope="col" class="num">RPO</th>
-            <th scope="col">Continuity</th>
-            <th scope="col">Ticket</th>
-            <th scope="col"><span class="sr-only">Actions</span></th>
-          </tr>
-        </thead>
-        <tbody id="tier-body"></tbody>
-      </table>
-    </div>
-    <div class="empty" id="tier-empty" hidden>
-      <p class="empty-title">No tiers in this session yet</p>
-      <p class="empty-sub">Add each SLA class by hand, or download the Excel template,
-      fill in one row per tier, and upload it back. You can also import a JSON export
-      from a previous session.</p>
-      <div class="empty-actions">
-        <button type="button" class="btn btn-primary" id="btn-empty-add">Add a tier</button>
-        <button type="button" class="btn" id="btn-template">Download Excel template</button>
-        <button type="button" class="btn" id="btn-empty-upload">Upload Excel / JSON</button>
+      <div class="table-wrap">
+        <table class="tier-table">
+          <caption class="sr-only">Configured SLA tiers</caption>
+          <thead>
+            <tr>
+              <th scope="col">Tier</th>
+              <th scope="col">Service window</th>
+              <th scope="col" class="num">Availability</th>
+              <th scope="col" class="num">Budget / month</th>
+              <th scope="col" class="num">RTO</th>
+              <th scope="col" class="num">RPO</th>
+              <th scope="col">Continuity</th>
+              <th scope="col">Ticket</th>
+              <th scope="col"><span class="sr-only">Actions</span></th>
+            </tr>
+          </thead>
+          <tbody id="tier-body"></tbody>
+        </table>
       </div>
-    </div>
+      <div class="empty" id="tier-empty" hidden>
+        <p class="empty-title">No tiers in this session yet</p>
+        <p class="empty-sub">Add each SLA class by hand, or download the Excel template,
+        fill in one row per tier, and upload it back. You can also import a JSON export
+        from a previous session.</p>
+        <div class="empty-actions">
+          <button type="button" class="btn btn-primary" id="btn-empty-add">Add a tier</button>
+          <button type="button" class="btn" id="btn-template">Download Excel template</button>
+          <button type="button" class="btn" id="btn-empty-upload">Upload Excel / JSON</button>
+        </div>
+      </div>
+  
+  </div>
+  </section>
+
+  <section class="band band-a benchmarks" aria-labelledby="bench-title">
+  <div class="band-inner">
+      <div class="sec-head">
+        <div>
+          <h2 id="bench-title">Benchmarks worth knowing</h2>
+          <p class="sec-sub">Published commitments and industry folklore, for calibration. Select any one to load it into the converter.</p>
+        </div>
+      </div>
+      <div class="bench-grid" id="bench-grid"></div>
+  
+  </div>
   </section>
 </main>
 
 <footer>
   <p>Conventions: year = 365 days; month = year &divide; 12 (730 h); availability applies within the service window only.
   Tier data stays in this browser tab (sessionStorage) and is cleared when the tab closes.</p>
+  <p>Benchmark figures are the providers' own published SLA and design targets, current at the time of writing; check the
+  live SLA before quoting one in a contract. Entries marked as folklore are exactly that.</p>
 </footer>
 
 <p class="status" id="status" role="status" aria-live="polite"></p>
@@ -879,6 +1086,89 @@ tr.is-editing td { background: var(--wash); }
     if (typeof v === "number" && Number.isFinite(v) && v >= 0) return v;
     return null;
   }
+  var BENCHMARKS = [
+    {
+      id: "bm-s3-durability",
+      label: "S3 durability — eleven nines",
+      org: "Amazon S3",
+      availability: null,
+      display: "99.999999999%",
+      weeklyServiceHours: WEEK_HOURS,
+      note: "Durability, not uptime — it describes objects surviving, not the service answering. Store 10 million objects and you might lose one every 10,000 years. Quoting it as an availability target is the most common mix-up in the business."
+    },
+    {
+      id: "bm-s3-availability",
+      label: "S3 Standard availability",
+      org: "Amazon S3",
+      availability: 99.99,
+      weeklyServiceHours: WEEK_HOURS,
+      note: "The same service is designed for four nines of availability. Eleven nines keeps your data; four nines answers the phone."
+    },
+    {
+      id: "bm-ec2-multi-az",
+      label: "EC2 across two or more AZs",
+      org: "AWS Compute SLA",
+      availability: 99.99,
+      weeklyServiceHours: WEEK_HOURS,
+      note: "The headline number is conditional: you only get it if instances actually run in separate availability zones. The SLA pays for architecture, not intent."
+    },
+    {
+      id: "bm-ec2-single",
+      label: "A single EC2 instance",
+      org: "AWS Compute SLA",
+      availability: 99.5,
+      weeklyServiceHours: WEEK_HOURS,
+      note: "The same cloud, one instance. The gap between this and the line above is the entire business case for redundancy, expressed in hours per month."
+    },
+    {
+      id: "bm-azure-zones",
+      label: "Azure VMs across zones",
+      org: "Microsoft Azure",
+      availability: 99.99,
+      weeklyServiceHours: WEEK_HOURS,
+      note: "Two or more instances across two or more zones. A single VM on premium SSD is promised 99.9% — a factor of ten in budget for one architectural decision."
+    },
+    {
+      id: "bm-gcs-multi",
+      label: "Cloud Storage, multi-region",
+      org: "Google Cloud",
+      availability: 99.95,
+      weeklyServiceHours: WEEK_HOURS,
+      note: "Note the shape of these numbers: storage tends to promise less availability than compute, because getting data back later matters more than getting it back now."
+    },
+    {
+      id: "bm-five-nines",
+      label: "Carrier grade — five nines",
+      org: "Telecoms folklore",
+      availability: 99.999,
+      weeklyServiceHours: WEEK_HOURS,
+      note: "The classic benchmark, usually credited to telephone switch design — a claim nobody can actually source. Measured carrier uptime has often been considerably lower. Five nines is a culture, not a receipt."
+    },
+    {
+      id: "bm-hundred",
+      label: "One hundred percent",
+      org: "Google SRE",
+      availability: 100,
+      weeklyServiceHours: WEEK_HOURS,
+      note: '"100% is the wrong reliability target for basically everything (pacemakers and anti-lock brakes being notable exceptions)." Your users reach you through a laptop, a router and an ISP that are nowhere near five nines, so the last decimal is invisible to them and ruinous to you.'
+    },
+    {
+      id: "bm-three-nines",
+      label: "The SaaS handshake",
+      org: "Industry default",
+      availability: 99.9,
+      weeklyServiceHours: WEEK_HOURS,
+      note: "Three nines is what lands in most contracts because it sounds serious and costs little. Long enough to notice, short enough to blame the network."
+    },
+    {
+      id: "bm-two-nines",
+      label: "Two nines and a shrug",
+      org: "Internal tooling",
+      availability: 99,
+      weeklyServiceHours: 40,
+      note: "Priced inside business hours, where most internal tools quietly live. Everyone calls these systems critical right up until someone asks who is on call at 3am."
+    }
+  ];
   function normaliseHeader(header) {
     const k = header.toLowerCase().replace(/[^a-z]/g, "");
     if (k.startsWith("name") || k === "tier") return "name";
@@ -1153,6 +1443,7 @@ tr.is-editing td { background: var(--wash); }
 
   // src/app.ts
   var STORAGE_KEY = "slacalc.v1.tiers";
+  var THEME_KEY = "slacalc.theme";
   var NINES_PRESETS = [99, 99.5, 99.9, 99.95, 99.99, 99.999];
   var MONTH_HOURS = periodById("month").hours;
   function $(sel) {
@@ -1184,6 +1475,8 @@ tr.is-editing td { background: var(--wash); }
     tierBody: $("#tier-body"),
     tierEmpty: $("#tier-empty"),
     tableWrap: $(".table-wrap"),
+    benchGrid: $("#bench-grid"),
+    btnTheme: $("#btn-theme"),
     btnAddTier: $("#btn-add-tier"),
     btnEmptyAdd: $("#btn-empty-add"),
     btnEmptyUpload: $("#btn-empty-upload"),
@@ -1216,6 +1509,11 @@ tr.is-editing td { background: var(--wash); }
       var _a;
       return (_a = ESC_MAP[c]) != null ? _a : c;
     });
+  }
+  function scrollToConverter() {
+    if (typeof el.converter.scrollIntoView === "function") {
+      el.converter.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
   }
   function status(msg, isError = false) {
     el.status.textContent = msg;
@@ -1267,12 +1565,24 @@ tr.is-editing td { background: var(--wash); }
     err: el.rWindowErr
   };
   function ladderHtml(weekly, currentStop) {
-    const stops = NINES_LADDER.map((stop) => {
-      const budget = formatDuration(errorBudgetMinutes(stop, MONTH_HOURS, weekly));
-      const cls = currentStop !== null && Math.abs(stop - currentStop) < 1e-9 ? " is-current" : "";
-      return `<div class="stop${cls}"><span class="pct">${stop}%</span><span class="bud">${budget}</span></div>`;
+    const rows = [...NINES_LADDER].sort((a, b) => b - a).map((stop) => ({ stop, budget: errorBudgetMinutes(stop, MONTH_HOURS, weekly) }));
+    const logs = rows.map((r) => Math.log10(Math.max(r.budget, 1 / 60)));
+    const lo = Math.min(...logs);
+    const hi = Math.max(...logs);
+    const span = hi - lo || 1;
+    const rungs = rows.map((r, i) => {
+      var _a;
+      const width = 4 + (((_a = logs[i]) != null ? _a : lo) - lo) / span * 96;
+      const current = currentStop !== null && Math.abs(r.stop - currentStop) < 1e-9;
+      return `<div class="rung${current ? " is-current" : ""}">
+        <span class="rung-pct">${r.stop}%</span>
+        <span class="rung-bar"><i style="width:${width.toFixed(1)}%"></i></span>
+        <span class="rung-bud">${formatDuration(r.budget)}</span>
+      </div>`;
     }).join("");
-    return `<p class="ladder-k">Nines ladder &middot; budget per month at this window</p><div class="ladder">${stops}</div>`;
+    return `<p class="ladder-k">Nines ladder</p>
+    <p class="ladder-sub">Downtime budget per month at this service window; bar length is log-scaled.</p>
+    <div class="ladder">${rungs}</div>`;
   }
   function periodTableHtml(caption, rows) {
     const body = rows.map(
@@ -1563,7 +1873,7 @@ tr.is-editing td { background: var(--wash); }
       el.fWindowCustomWrap.hidden = false;
     }
     renderModeUI();
-    el.converter.scrollIntoView({ behavior: "smooth", block: "start" });
+    scrollToConverter();
     status(`Loaded "${t.name}" into the converter`);
   }
   function handleDelete(id) {
@@ -1652,6 +1962,60 @@ tr.is-editing td { background: var(--wash); }
     renderTiers();
     renderResults();
     status(`Saved "${tier.name}" to this session`);
+  }
+  function benchmarkHtml(b) {
+    var _a;
+    const figure = b.availability === null ? (_a = b.display) != null ? _a : "—" : `${formatAvailability(b.availability)}%`;
+    const budget = b.availability === null ? "durability, not uptime" : b.availability >= 100 ? "zero budget, by definition" : `${formatDuration(errorBudgetMinutes(b.availability, MONTH_HOURS, b.weeklyServiceHours))} / month`;
+    const nines = b.availability === null ? "11 nines" : `${formatNines(ninesOf(b.availability))} nines`;
+    const clickable = b.availability !== null && b.availability < 100;
+    const tag = clickable ? "button" : "div";
+    const attrs = clickable ? ` type="button" data-bench="${b.id}"` : ' aria-disabled="true"';
+    return `<${tag} class="bench${clickable ? "" : " is-static"}"${attrs}>
+    <span class="bench-fig">${figure}</span>
+    <span class="bench-meta">${nines} &middot; ${budget}</span>
+    <span class="bench-name">${esc(b.label)}</span>
+    <span class="bench-org">${esc(b.org)}${b.weeklyServiceHours !== 168 ? ` &middot; ${serviceLabel(b.weeklyServiceHours)}` : ""}</span>
+    <span class="bench-note">${esc(b.note)}</span>
+  </${tag}>`;
+  }
+  function renderBenchmarks() {
+    el.benchGrid.innerHTML = BENCHMARKS.map(benchmarkHtml).join("");
+  }
+  function loadBenchmark(b) {
+    if (b.availability === null) return;
+    mode = "forward";
+    el.fAvailability.value = String(b.availability);
+    if ([168, 60, 40].includes(b.weeklyServiceHours)) {
+      el.fWindow.value = String(b.weeklyServiceHours);
+      el.fWindowCustomWrap.hidden = true;
+    } else {
+      el.fWindow.value = "custom";
+      el.fWindowCustom.value = String(b.weeklyServiceHours);
+      el.fWindowCustomWrap.hidden = false;
+    }
+    renderModeUI();
+    scrollToConverter();
+    status(`Loaded ${b.label} (${formatAvailability(b.availability)}%) into the converter`);
+  }
+  function isDark() {
+    return document.documentElement.getAttribute("data-theme") === "dark";
+  }
+  function syncThemeButton() {
+    const dark = isDark();
+    const next = dark ? "light" : "dark";
+    el.btnTheme.setAttribute("aria-label", `Switch to ${next} theme`);
+    el.btnTheme.setAttribute("aria-pressed", String(dark));
+  }
+  function toggleTheme() {
+    const dark = !isDark();
+    if (dark) document.documentElement.setAttribute("data-theme", "dark");
+    else document.documentElement.removeAttribute("data-theme");
+    try {
+      localStorage.setItem(THEME_KEY, dark ? "dark" : "light");
+    } catch {
+    }
+    syncThemeButton();
   }
   function exportTiers() {
     const blob = new Blob([serializeTiers(tiers)], { type: "application/json" });
@@ -1849,8 +2213,17 @@ tr.is-editing td { background: var(--wash); }
       el.fileImport.value = "";
     });
     el.btnReset.addEventListener("click", clearTiers);
+    el.btnTheme.addEventListener("click", toggleTheme);
+    el.benchGrid.addEventListener("click", (e) => {
+      const card = e.target.closest("[data-bench]");
+      if (!card) return;
+      const b = BENCHMARKS.find((x) => x.id === card.dataset.bench);
+      if (b) loadBenchmark(b);
+    });
   }
   buildNinesChips();
+  renderBenchmarks();
+  syncThemeButton();
   wireEvents();
   renderModeUI();
   renderTiers();

@@ -306,6 +306,112 @@ function pickMinutes(v: unknown): number | null {
 }
 
 // ---------------------------------------------------------------------------
+// Reference benchmarks
+// ---------------------------------------------------------------------------
+
+export interface Benchmark {
+  id: string;
+  label: string;
+  org: string;
+  /** Availability percent, or null when the figure is not an uptime number. */
+  availability: number | null;
+  /** What to print when availability is null (e.g. a durability figure). */
+  display?: string;
+  weeklyServiceHours: number;
+  /** The insight — why the number is interesting, or quietly funny. */
+  note: string;
+}
+
+/**
+ * Published figures and industry folklore, for calibration. Vendor numbers were
+ * checked against the providers' own SLA pages; the cultural entries are
+ * labelled as such rather than dressed up as commitments.
+ */
+export const BENCHMARKS: readonly Benchmark[] = [
+  {
+    id: 'bm-s3-durability',
+    label: 'S3 durability — eleven nines',
+    org: 'Amazon S3',
+    availability: null,
+    display: '99.999999999%',
+    weeklyServiceHours: WEEK_HOURS,
+    note: 'Durability, not uptime — it describes objects surviving, not the service answering. Store 10 million objects and you might lose one every 10,000 years. Quoting it as an availability target is the most common mix-up in the business.',
+  },
+  {
+    id: 'bm-s3-availability',
+    label: 'S3 Standard availability',
+    org: 'Amazon S3',
+    availability: 99.99,
+    weeklyServiceHours: WEEK_HOURS,
+    note: 'The same service is designed for four nines of availability. Eleven nines keeps your data; four nines answers the phone.',
+  },
+  {
+    id: 'bm-ec2-multi-az',
+    label: 'EC2 across two or more AZs',
+    org: 'AWS Compute SLA',
+    availability: 99.99,
+    weeklyServiceHours: WEEK_HOURS,
+    note: 'The headline number is conditional: you only get it if instances actually run in separate availability zones. The SLA pays for architecture, not intent.',
+  },
+  {
+    id: 'bm-ec2-single',
+    label: 'A single EC2 instance',
+    org: 'AWS Compute SLA',
+    availability: 99.5,
+    weeklyServiceHours: WEEK_HOURS,
+    note: 'The same cloud, one instance. The gap between this and the line above is the entire business case for redundancy, expressed in hours per month.',
+  },
+  {
+    id: 'bm-azure-zones',
+    label: 'Azure VMs across zones',
+    org: 'Microsoft Azure',
+    availability: 99.99,
+    weeklyServiceHours: WEEK_HOURS,
+    note: 'Two or more instances across two or more zones. A single VM on premium SSD is promised 99.9% — a factor of ten in budget for one architectural decision.',
+  },
+  {
+    id: 'bm-gcs-multi',
+    label: 'Cloud Storage, multi-region',
+    org: 'Google Cloud',
+    availability: 99.95,
+    weeklyServiceHours: WEEK_HOURS,
+    note: 'Note the shape of these numbers: storage tends to promise less availability than compute, because getting data back later matters more than getting it back now.',
+  },
+  {
+    id: 'bm-five-nines',
+    label: 'Carrier grade — five nines',
+    org: 'Telecoms folklore',
+    availability: 99.999,
+    weeklyServiceHours: WEEK_HOURS,
+    note: 'The classic benchmark, usually credited to telephone switch design — a claim nobody can actually source. Measured carrier uptime has often been considerably lower. Five nines is a culture, not a receipt.',
+  },
+  {
+    id: 'bm-hundred',
+    label: 'One hundred percent',
+    org: 'Google SRE',
+    availability: 100,
+    weeklyServiceHours: WEEK_HOURS,
+    note: '"100% is the wrong reliability target for basically everything (pacemakers and anti-lock brakes being notable exceptions)." Your users reach you through a laptop, a router and an ISP that are nowhere near five nines, so the last decimal is invisible to them and ruinous to you.',
+  },
+  {
+    id: 'bm-three-nines',
+    label: 'The SaaS handshake',
+    org: 'Industry default',
+    availability: 99.9,
+    weeklyServiceHours: WEEK_HOURS,
+    note: 'Three nines is what lands in most contracts because it sounds serious and costs little. Long enough to notice, short enough to blame the network.',
+  },
+  {
+    id: 'bm-two-nines',
+    label: 'Two nines and a shrug',
+    org: 'Internal tooling',
+    availability: 99,
+    weeklyServiceHours: 40,
+    note: 'Priced inside business hours, where most internal tools quietly live. Everyone calls these systems critical right up until someone asks who is on call at 3am.',
+  },
+];
+
+// ---------------------------------------------------------------------------
 // Spreadsheet import (header mapping and cell-text parsing)
 // ---------------------------------------------------------------------------
 
