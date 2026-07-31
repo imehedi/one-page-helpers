@@ -111,6 +111,13 @@ btnExpand.click();
 ok(!pane.classList.contains('is-expanded'), 'button collapses');
 ok(btnExpand.getAttribute('aria-pressed') === 'false', 'aria-pressed reset');
 
+// --- drag controls -----------------------------------------------------------
+ok(document.querySelector('#btn-reset-layout') !== null, 'reset-layout control exists');
+ok(document.querySelector('#btn-reset-layout').hidden, 'reset hidden until something is moved');
+ok(/is-draggable/.test(html), 'draggable affordance styles present');
+ok(/cursor:\s*grab/.test(html), 'grab cursor defined');
+ok(/mermaidstudio\.v1\.offsets/.test(html), 'offsets persist under their own key');
+
 // --- starters and cheat sheet ------------------------------------------------
 const starters = document.querySelectorAll('.starter[data-starter]');
 ok(starters.length >= 8, `starter cards render, got ${starters.length}`);

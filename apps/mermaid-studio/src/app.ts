@@ -4,21 +4,42 @@
 
 import mermaid from 'mermaid';
 import {
+  Box,
   DARK_PALETTE,
+  Delta,
   LIGHT_PALETTE,
+  NO_DELTA,
   STARTERS,
   Starter,
   applyTitle,
+  clamp01,
+  connectorPath,
   detectKind,
   extractTitle,
+  parseOffsets,
+  parseQuadrantPoints,
+  parseTranslate,
+  pathEndpoints,
   preflight,
   sanitiseFilename,
+  serialiseOffsets,
+  setQuadrantPoint,
   sourceStats,
+  stableKey,
   themeVariables,
+  viewBoxFor,
+  warpPath,
+  clampZoom,
+  fitZoom,
+  formatZoom,
+  stepZoom,
+  structuralKey,
+  withTranslate,
 } from './core';
 
 const SOURCE_KEY = 'mermaidstudio.v1.source';
 const TITLE_KEY = 'mermaidstudio.v1.title';
+const OFFSETS_KEY = 'mermaidstudio.v1.offsets';
 const THEME_KEY = 'slacalc.theme'; // shared across the collection
 const RENDER_DEBOUNCE = 320;
 
@@ -41,6 +62,11 @@ const el = {
   previewMeta: $<HTMLElement>('#preview-meta'),
   previewFoot: $<HTMLElement>('#preview-foot'),
   stage: $<HTMLElement>('#stage'),
+  stageCanvas: $<HTMLElement>('#stage-canvas'),
+  btnZoomIn: $<HTMLButtonElement>('#btn-zoom-in'),
+  btnZoomOut: $<HTMLButtonElement>('#btn-zoom-out'),
+  btnZoomReset: $<HTMLButtonElement>('#btn-zoom-reset'),
+  btnZoomFit: $<HTMLButtonElement>('#btn-zoom-fit'),
   starterGrid: $<HTMLElement>('#starter-grid'),
   cheatGrid: $<HTMLElement>('#cheat-grid'),
   status: $<HTMLElement>('#status'),
@@ -50,6 +76,7 @@ const el = {
   btnSvg: $<HTMLButtonElement>('#btn-svg'),
   btnPng: $<HTMLButtonElement>('#btn-png'),
   btnClear: $<HTMLButtonElement>('#btn-clear'),
+  btnResetLayout: $<HTMLButtonElement>('#btn-reset-layout'),
 };
 
 // ---------------------------------------------------------------------------
@@ -63,6 +90,12 @@ let clearTimer = 0;
 let lastSvg = '';
 let renderSeq = 0;
 let activeStarterId: string | null = null;
+
+/** Browser-only nudges, keyed by a render-stable node or structural key. */
+let offsets = new Map<string, Delta>();
+let zoom = 1;
+/** Once the user picks a zoom, stop re-fitting on every render. */
+let userSetZoom = false;
 
 // ---------------------------------------------------------------------------
 // Utilities
@@ -126,15 +159,19 @@ function configureMermaid(): void {
 }
 
 function showEmpty(message: string, hint: string): void {
-  el.stage.innerHTML = `<div class="stage-empty"><p>${esc(message)}</p><p class="dim">${esc(hint)}</p></div>`;
+  el.stageCanvas.innerHTML = `<div class="stage-empty"><p>${esc(message)}</p><p class="dim">${esc(hint)}</p></div>`;
   el.previewMeta.textContent = '';
   el.previewFoot.textContent = 'Diagrams follow the page theme.';
   el.previewFoot.classList.remove('is-error');
+  nodeRecs = [];
+  edgeRecs = [];
+  edgeLabelRecs = [];
+  quadrantRecs = [];
   lastSvg = '';
 }
 
 function showError(message: string, hint?: string): void {
-  el.stage.innerHTML = `<div class="stage-error">
+  el.stageCanvas.innerHTML = `<div class="stage-error">
     <p class="err-title">Could not render</p>
     <pre>${esc(message)}</pre>
     ${hint ? `<p class="hint">${esc(hint)}</p>` : ''}
@@ -159,16 +196,26 @@ async function renderDiagram(): Promise<void> {
   el.stage.classList.add('stale');
 
   try {
-    const { svg } = await mermaid.render(`d${seq}`, source);
+    const renderId = `d${seq}`;
+    const { svg } = await mermaid.render(renderId, source);
     if (seq !== renderSeq) return; // a newer render already won
-    el.stage.innerHTML = svg;
+    el.stageCanvas.innerHTML = svg;
     el.stage.classList.remove('stale');
     lastSvg = svg;
 
     const kind = detectKind(source);
     el.previewMeta.textContent = kind ? kind.label : '';
-    el.previewFoot.textContent = 'Diagrams follow the page theme.';
     el.previewFoot.classList.remove('is-error');
+
+    // Re-index the fresh SVG, then re-apply nudges so they survive typing.
+    const svgEl = el.stageCanvas.querySelector('svg');
+    if (svgEl) {
+      indexGeometry(svgEl as SVGSVGElement, renderId);
+      applyOffsets();
+      if (!userSetZoom) zoomToFit(false);
+      else applyZoom();
+    }
+    el.previewFoot.textContent = dragHint(kind?.label ?? null);
   } catch (err) {
     if (seq !== renderSeq) return;
     el.stage.classList.remove('stale');
@@ -243,13 +290,23 @@ async function copySource(): Promise<void> {
   }
 }
 
+/**
+ * Serialise what is actually on screen, not the string Mermaid returned, so
+ * that any dragging the user has done is present in the export.
+ */
+function currentSvg(): string {
+  const svgEl = el.stageCanvas.querySelector('svg');
+  if (!svgEl) return lastSvg;
+  return new XMLSerializer().serializeToString(svgEl);
+}
+
 function downloadSvg(): void {
   if (!lastSvg) {
     status('Render a diagram before exporting', true);
     return;
   }
-  download(`${baseName()}.svg`, lastSvg, 'image/svg+xml;charset=utf-8');
-  status('SVG exported');
+  download(`${baseName()}.svg`, currentSvg(), 'image/svg+xml;charset=utf-8');
+  status(offsets.size > 0 ? 'SVG exported, including your adjustments' : 'SVG exported');
 }
 
 /**
@@ -262,18 +319,21 @@ function downloadPng(): void {
     status('Render a diagram before exporting', true);
     return;
   }
-  const svgEl = el.stage.querySelector('svg');
+  // Size from the viewBox, not the on-screen rect: the export should not
+  // change resolution just because the preview is zoomed in or out.
+  const natural = contentSize();
+  const svgEl = el.stageCanvas.querySelector('svg');
   const rect = svgEl?.getBoundingClientRect();
-  const width = Math.max(1, Math.round(rect?.width || 1200));
-  const height = Math.max(1, Math.round(rect?.height || 800));
+  const width = Math.max(1, Math.round(natural?.width || rect?.width || 1200));
+  const height = Math.max(1, Math.round(natural?.height || rect?.height || 800));
 
-  const sized = lastSvg.replace(
+  const sizedSource = currentSvg().replace(
     /<svg([^>]*)>/,
     (_m, attrs: string) =>
       `<svg${attrs.replace(/\s(width|height)="[^"]*"/g, '')} width="${width}" height="${height}">`,
   );
 
-  const url = URL.createObjectURL(new Blob([sized], { type: 'image/svg+xml;charset=utf-8' }));
+  const url = URL.createObjectURL(new Blob([sizedSource], { type: 'image/svg+xml;charset=utf-8' }));
   const img = new Image();
   const scale = 2;
 
@@ -299,7 +359,9 @@ function downloadPng(): void {
         return;
       }
       download(`${baseName()}.png`, blob, 'image/png');
-      status(`PNG exported at ${width * scale} × ${height * scale}`);
+      status(
+        `PNG exported at ${width * scale} × ${height * scale}${offsets.size > 0 ? ', including your adjustments' : ''}`,
+      );
     }, 'image/png');
   };
   img.onerror = () => {
@@ -386,6 +448,573 @@ function renderCheats(): void {
         .join('')}</dl>
     </div>`,
   ).join('');
+}
+
+// ---------------------------------------------------------------------------
+// Dragging
+//
+// Mermaid has no coordinate syntax for flowcharts, sequence, state, ER or
+// mindmaps — dagre and elk decide those positions — so nudges there are
+// browser-only: they live in this tab, survive re-renders, and are captured by
+// SVG and PNG export so a screenshot shows what you arranged.
+//
+// quadrantChart is the exception: its points ARE coordinates (`label: [x, y]`,
+// 0–1), so dragging one rewrites the source and the change is permanent.
+// ---------------------------------------------------------------------------
+
+interface NodeRec {
+  el: SVGGraphicsElement;
+  key: string;
+  baseX: number;
+  baseY: number;
+  /** Half extents from the node's own bbox, for connector clipping. */
+  hw: number;
+  hh: number;
+}
+
+interface EdgeRec {
+  el: SVGPathElement;
+  baseD: string;
+  startKey: string | null;
+  endKey: string | null;
+}
+
+interface EdgeLabelRec {
+  el: SVGGraphicsElement;
+  baseX: number;
+  baseY: number;
+  startKey: string | null;
+  endKey: string | null;
+}
+
+interface QuadrantRec {
+  el: SVGGraphicsElement;
+  label: string;
+  cx: number;
+  cy: number;
+}
+
+/**
+ * Free-form movable element, for the diagram types Mermaid does not build out
+ * of nodes — sequence, journey, gantt, pie, timeline. These carry no ids, so
+ * they are keyed by their position in the tree.
+ */
+interface FreeRec {
+  el: SVGGraphicsElement;
+  key: string;
+  baseTransform: string | null;
+}
+
+let nodeRecs: NodeRec[] = [];
+let edgeRecs: EdgeRec[] = [];
+let edgeLabelRecs: EdgeLabelRec[] = [];
+let quadrantRecs: QuadrantRec[] = [];
+let freeRecs: FreeRec[] = [];
+/** Plot area of a quadrant chart in SVG units: [x0, x1, y0(top), y1(bottom)]. */
+let quadrantBox: { x0: number; x1: number; y0: number; y1: number } | null = null;
+/** Mermaid's own viewBox, so it can be restored and grown from. */
+let baseViewBox: { x: number; y: number; width: number; height: number } | null = null;
+
+const NODE_SELECTOR = 'g.node, g.statediagram-state, g.mindmap-node, g.classGroup, g.er.entityBox';
+/** Leaf shapes a user might grab in a diagram with no node groups. */
+const FREE_LEAF_SELECTOR = 'rect, circle, ellipse, polygon, text, image, line, path';
+/** Groups larger than this are containers, not a single movable thing. */
+const TIGHT_GROUP_MAX = 6;
+
+/**
+ * The element a drag should actually move: climb out of a leaf into its tight
+ * wrapper group (a sequence actor is a <g> holding a rect and its label), but
+ * stop before reaching a container of many unrelated shapes.
+ */
+function grabUnit(target: Element, root: Element): SVGGraphicsElement | null {
+  let node: Element = target;
+  while (
+    node.parentElement &&
+    node.parentElement !== root &&
+    node.parentElement.tagName.toLowerCase() === 'g' &&
+    node.parentElement.children.length <= TIGHT_GROUP_MAX
+  ) {
+    node = node.parentElement;
+  }
+  if (node === root || !(node instanceof SVGElement)) return null;
+  return node as SVGGraphicsElement;
+}
+
+/** Position-in-tree key, stable while the diagram structure is unchanged. */
+function keyForElement(node: Element, root: Element): string {
+  const path: Array<{ tag: string; index: number }> = [];
+  let current: Element | null = node;
+  while (current && current !== root) {
+    const parent: Element | null = current.parentElement;
+    if (!parent) break;
+    const index = [...parent.children].indexOf(current);
+    path.unshift({ tag: current.tagName.toLowerCase(), index });
+    current = parent;
+  }
+  return `free/${structuralKey(path)}`;
+}
+const EDGE_SELECTOR =
+  'path.flowchart-link, path.transition, path.relationshipLine, .edgePath path, g.edgePaths path';
+
+function offsetOf(key: string | null): Delta {
+  return (key !== null ? offsets.get(key) : undefined) ?? NO_DELTA;
+}
+
+function nearestNodeKey(point: { x: number; y: number }): string | null {
+  let best: string | null = null;
+  let bestDist = Infinity;
+  for (const rec of nodeRecs) {
+    const dist = (rec.baseX - point.x) ** 2 + (rec.baseY - point.y) ** 2;
+    if (dist < bestDist) {
+      bestDist = dist;
+      best = rec.key;
+    }
+  }
+  return best;
+}
+
+/** Read the current SVG geometry so drags can be recomputed from originals. */
+function indexGeometry(svg: SVGSVGElement, renderId: string): void {
+  nodeRecs = [];
+  edgeRecs = [];
+  edgeLabelRecs = [];
+  quadrantRecs = [];
+  freeRecs = [];
+  quadrantBox = null;
+  baseViewBox = null;
+
+  const vb = svg.getAttribute('viewBox');
+  if (vb) {
+    const [x, y, width, height] = vb.split(/[\s,]+/).map(Number);
+    if ([x, y, width, height].every((n) => Number.isFinite(n)) && width !== undefined && height !== undefined) {
+      baseViewBox = { x: x ?? 0, y: y ?? 0, width, height };
+    }
+  }
+  // Mermaid pins an inline max-width, which leaves the pane half empty. Give
+  // the drawing its natural size instead and let zoom do the scaling.
+  svg.removeAttribute('height');
+  setNaturalSize(svg);
+
+  svg.querySelectorAll<SVGGraphicsElement>(NODE_SELECTOR).forEach((node, i) => {
+    const at = parseTranslate(node.getAttribute('transform'));
+    if (!at) return;
+    const key = stableKey(node.getAttribute('id'), renderId) ?? `node-${i}`;
+    node.classList.add('is-draggable');
+    let hw = 40;
+    let hh = 20;
+    try {
+      const bb = node.getBBox();
+      if (bb.width > 0 && bb.height > 0) {
+        hw = bb.width / 2;
+        hh = bb.height / 2;
+      }
+    } catch {
+      /* no layout available (headless): fall back to the defaults above */
+    }
+    nodeRecs.push({ el: node, key, baseX: at.x, baseY: at.y, hw, hh });
+  });
+
+  svg.querySelectorAll<SVGPathElement>(EDGE_SELECTOR).forEach((el) => {
+    const d = el.getAttribute('d');
+    if (!d) return;
+    const ends = pathEndpoints(d);
+    if (!ends) return;
+    edgeRecs.push({
+      el,
+      baseD: d,
+      startKey: nearestNodeKey(ends.start),
+      endKey: nearestNodeKey(ends.end),
+    });
+  });
+
+  // Edge labels sit near the middle of their edge; match by proximity so they
+  // travel with the edge rather than being left behind.
+  svg.querySelectorAll<SVGGraphicsElement>('g.edgeLabel, g.edgeLabels > g').forEach((el) => {
+    const at = parseTranslate(el.getAttribute('transform'));
+    if (!at) return;
+    let best: EdgeRec | null = null;
+    let bestDist = Infinity;
+    for (const edge of edgeRecs) {
+      const ends = pathEndpoints(edge.baseD);
+      if (!ends) continue;
+      const mx = (ends.start.x + ends.end.x) / 2;
+      const my = (ends.start.y + ends.end.y) / 2;
+      const dist = (mx - at.x) ** 2 + (my - at.y) ** 2;
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = edge;
+      }
+    }
+    edgeLabelRecs.push({
+      el,
+      baseX: at.x,
+      baseY: at.y,
+      startKey: best?.startKey ?? null,
+      endKey: best?.endKey ?? null,
+    });
+  });
+
+  // No node groups: fall back to free-form dragging so sequence, journey,
+  // gantt, pie and timeline diagrams can still be arranged for a screenshot.
+  if (nodeRecs.length === 0) {
+    const seen = new Set<Element>();
+    svg.querySelectorAll<SVGGraphicsElement>(FREE_LEAF_SELECTOR).forEach((leaf) => {
+      if (leaf.closest('defs, marker, .stage-empty, .stage-error')) return;
+      const unit = grabUnit(leaf, svg);
+      if (!unit || seen.has(unit)) return;
+      seen.add(unit);
+      unit.classList.add('is-draggable');
+      freeRecs.push({
+        el: unit,
+        key: keyForElement(unit, svg),
+        baseTransform: unit.getAttribute('transform'),
+      });
+    });
+  }
+
+  // Quadrant charts: index the points and the plot area they are mapped into.
+  const points = svg.querySelectorAll<SVGGraphicsElement>('g.data-point');
+  if (points.length > 0) {
+    let x0 = Infinity;
+    let x1 = -Infinity;
+    let y0 = Infinity;
+    let y1 = -Infinity;
+    svg.querySelectorAll<SVGRectElement>('g.quadrant rect').forEach((r) => {
+      const x = Number(r.getAttribute('x'));
+      const y = Number(r.getAttribute('y'));
+      const w = Number(r.getAttribute('width'));
+      const h = Number(r.getAttribute('height'));
+      if (![x, y, w, h].every(Number.isFinite)) return;
+      x0 = Math.min(x0, x);
+      x1 = Math.max(x1, x + w);
+      y0 = Math.min(y0, y);
+      y1 = Math.max(y1, y + h);
+    });
+    if (Number.isFinite(x0) && x1 > x0 && y1 > y0) quadrantBox = { x0, x1, y0, y1 };
+
+    points.forEach((el) => {
+      const circle = el.querySelector('circle');
+      const text = el.querySelector('text');
+      const label = text?.textContent?.trim() ?? '';
+      if (!circle || label === '') return;
+      el.classList.add('is-draggable');
+      quadrantRecs.push({
+        el,
+        label,
+        cx: Number(circle.getAttribute('cx')),
+        cy: Number(circle.getAttribute('cy')),
+      });
+    });
+  }
+}
+
+function moved(key: string | null): boolean {
+  const d = offsetOf(key);
+  return d.dx !== 0 || d.dy !== 0;
+}
+
+function boxFor(key: string | null): Box | null {
+  const rec = nodeRecs.find((r) => r.key === key);
+  if (!rec) return null;
+  const d = offsetOf(rec.key);
+  return { cx: rec.baseX + d.dx, cy: rec.baseY + d.dy, hw: rec.hw, hh: rec.hh };
+}
+
+/**
+ * Re-apply every offset from the original geometry (idempotent).
+ *
+ * Untouched edges keep Mermaid's own routing. Once either end has moved, the
+ * edge is redrawn as a straight border-to-border connector: warping the
+ * original curve distorts it into S-bends, which is what "malformed" looks
+ * like on screen.
+ */
+function applyOffsets(): void {
+  for (const rec of nodeRecs) {
+    const d = offsetOf(rec.key);
+    rec.el.setAttribute('transform', `translate(${rec.baseX + d.dx}, ${rec.baseY + d.dy})`);
+    rec.el.classList.toggle('is-moved', d.dx !== 0 || d.dy !== 0);
+  }
+
+  for (const rec of edgeRecs) {
+    if (!moved(rec.startKey) && !moved(rec.endKey)) {
+      rec.el.setAttribute('d', rec.baseD);
+      rec.el.classList.remove('is-rerouted');
+      continue;
+    }
+    const from = boxFor(rec.startKey);
+    const to = boxFor(rec.endKey);
+    if (from && to) {
+      rec.el.setAttribute('d', connectorPath(from, to));
+      rec.el.classList.add('is-rerouted');
+    } else {
+      // One end is not a node we track: fall back to shifting the whole path.
+      rec.el.setAttribute('d', warpPath(rec.baseD, offsetOf(rec.startKey), offsetOf(rec.endKey)));
+    }
+  }
+
+  for (const rec of edgeLabelRecs) {
+    const from = boxFor(rec.startKey);
+    const to = boxFor(rec.endKey);
+    if (from && to && (moved(rec.startKey) || moved(rec.endKey))) {
+      rec.el.setAttribute('transform', `translate(${(from.cx + to.cx) / 2}, ${(from.cy + to.cy) / 2})`);
+    } else {
+      rec.el.setAttribute('transform', `translate(${rec.baseX}, ${rec.baseY})`);
+    }
+  }
+
+  for (const rec of freeRecs) {
+    const d = offsetOf(rec.key);
+    if (d.dx === 0 && d.dy === 0) {
+      if (rec.baseTransform === null) rec.el.removeAttribute('transform');
+      else rec.el.setAttribute('transform', rec.baseTransform);
+      rec.el.classList.remove('is-moved');
+    } else {
+      rec.el.setAttribute('transform', withTranslate(rec.baseTransform, d.dx, d.dy));
+      rec.el.classList.add('is-moved');
+    }
+  }
+
+  growViewBox();
+  el.btnResetLayout.hidden = offsets.size === 0;
+}
+
+/**
+ * Widen the viewBox so a node dragged past the original bounds is still drawn.
+ * Without this the diagram is simply clipped at the old edge.
+ */
+function growViewBox(): void {
+  const svg = el.stageCanvas.querySelector('svg');
+  if (!svg || !baseViewBox) return;
+  if (offsets.size === 0) {
+    svg.setAttribute('viewBox', `${baseViewBox.x} ${baseViewBox.y} ${baseViewBox.width} ${baseViewBox.height}`);
+    return;
+  }
+  const boxes: Box[] = [];
+  for (const rec of nodeRecs) {
+    const d = offsetOf(rec.key);
+    boxes.push({ cx: rec.baseX + d.dx, cy: rec.baseY + d.dy, hw: rec.hw, hh: rec.hh });
+  }
+  svg.setAttribute('viewBox', viewBoxFor(boxes, baseViewBox));
+}
+
+function persistOffsets(): void {
+  store(OFFSETS_KEY, serialiseOffsets(offsets));
+}
+
+/** SVG user units per CSS pixel, so pointer deltas map onto the drawing. */
+function svgScale(svg: SVGSVGElement): number {
+  const rect = svg.getBoundingClientRect();
+  const vb = svg.viewBox?.baseVal;
+  if (!vb || vb.width === 0 || rect.width === 0) return 1;
+  return vb.width / rect.width;
+}
+
+interface DragState {
+  kind: 'node' | 'quadrant' | 'free';
+  key: string;
+  startX: number;
+  startY: number;
+  originDx: number;
+  originDy: number;
+  scale: number;
+  moved: boolean;
+  rec?: QuadrantRec;
+}
+
+let drag: DragState | null = null;
+
+function onPointerDown(e: PointerEvent): void {
+  const svg = el.stageCanvas.querySelector('svg');
+  if (!svg) return;
+  const target = e.target as Element | null;
+  if (!target) return;
+
+  const point = target.closest<SVGGraphicsElement>('g.data-point');
+  const node = target.closest<SVGGraphicsElement>(NODE_SELECTOR);
+  const scale = svgScale(svg as SVGSVGElement);
+
+  if (point) {
+    const rec = quadrantRecs.find((r) => r.el === point);
+    if (!rec || !quadrantBox) return;
+    drag = {
+      kind: 'quadrant',
+      key: rec.label,
+      startX: e.clientX,
+      startY: e.clientY,
+      originDx: 0,
+      originDy: 0,
+      scale,
+      moved: false,
+      rec,
+    };
+  } else if (node) {
+    const rec = nodeRecs.find((r) => r.el === node);
+    if (!rec) return;
+    const current = offsetOf(rec.key);
+    drag = {
+      kind: 'node',
+      key: rec.key,
+      startX: e.clientX,
+      startY: e.clientY,
+      originDx: current.dx,
+      originDy: current.dy,
+      scale,
+      moved: false,
+    };
+  } else if (freeRecs.length > 0) {
+    // Free-form: move whatever was grabbed, or its tight wrapper group.
+    const unit = grabUnit(target, svg);
+    const rec = unit ? freeRecs.find((r) => r.el === unit) : undefined;
+    if (!rec) return;
+    const current = offsetOf(rec.key);
+    drag = {
+      kind: 'free',
+      key: rec.key,
+      startX: e.clientX,
+      startY: e.clientY,
+      originDx: current.dx,
+      originDy: current.dy,
+      scale,
+      moved: false,
+    };
+  } else {
+    return;
+  }
+
+  (target as Element & { setPointerCapture?: (id: number) => void }).setPointerCapture?.(e.pointerId);
+  el.stage.classList.add('is-dragging');
+  e.preventDefault();
+}
+
+function onPointerMove(e: PointerEvent): void {
+  if (!drag) return;
+  const dx = (e.clientX - drag.startX) * drag.scale;
+  const dy = (e.clientY - drag.startY) * drag.scale;
+  if (!drag.moved && Math.abs(dx) + Math.abs(dy) < 1) return;
+  drag.moved = true;
+
+  if (drag.kind === 'node' || drag.kind === 'free') {
+    offsets.set(drag.key, { dx: drag.originDx + dx, dy: drag.originDy + dy });
+    applyOffsets();
+  } else if (drag.rec) {
+    drag.rec.el.setAttribute('transform', `translate(${dx}, ${dy})`);
+  }
+}
+
+function onPointerUp(): void {
+  if (!drag) return;
+  const finished = drag;
+  drag = null;
+  el.stage.classList.remove('is-dragging');
+  if (!finished.moved) return;
+
+  if (finished.kind === 'node' || finished.kind === 'free') {
+    persistOffsets();
+    status('Moved in this browser only — export or screenshot to keep it');
+    return;
+  }
+
+  // Quadrant: turn the drop position back into source coordinates.
+  const rec = finished.rec;
+  if (!rec || !quadrantBox) return;
+  const at = parseTranslate(rec.el.getAttribute('transform')) ?? { x: 0, y: 0 };
+  const px = rec.cx + at.x;
+  const py = rec.cy + at.y;
+  const x = clamp01((px - quadrantBox.x0) / (quadrantBox.x1 - quadrantBox.x0));
+  const y = clamp01((quadrantBox.y1 - py) / (quadrantBox.y1 - quadrantBox.y0));
+
+  const next = setQuadrantPoint(el.editor.value, rec.label, x, y);
+  if (next === el.editor.value) {
+    rec.el.removeAttribute('transform');
+    status(`Could not find "${rec.label}" in the source`, true);
+    return;
+  }
+  el.editor.value = next;
+  el.titleInput.value = extractTitle(next) ?? el.titleInput.value;
+  updateMeta();
+  persist();
+  void renderDiagram();
+  status(`${rec.label} → [${x.toFixed(2)}, ${y.toFixed(2)}] written to the source`);
+}
+
+function resetLayout(): void {
+  offsets.clear();
+  persistOffsets();
+  applyOffsets();
+  status('Layout nudges cleared');
+}
+
+/** Describe the current drag capability under the preview. */
+function dragHint(kind: string | null): string {
+  if (quadrantRecs.length > 0) {
+    return 'Drag a point: quadrant charts store coordinates, so the source updates.';
+  }
+  if (nodeRecs.length > 0) {
+    return `Drag to nudge${kind ? ` this ${kind.toLowerCase()}` : ''} — Mermaid has no coordinate syntax here, so moves stay in this browser and are included in exports.`;
+  }
+  if (freeRecs.length > 0) {
+    return `Free-form: drag any part of this ${kind ? kind.toLowerCase() : 'diagram'} — Mermaid cannot position these, so moves stay in this browser and are included in exports.`;
+  }
+  return 'Diagrams follow the page theme.';
+}
+
+// ---------------------------------------------------------------------------
+// Zoom
+// ---------------------------------------------------------------------------
+
+/**
+ * Zoom scales a wrapper around the SVG rather than the SVG itself, so the
+ * drawing keeps its natural pixel size and the stage simply scrolls. Pointer
+ * deltas stay correct because the scale is derived from the rendered rect,
+ * which already includes the zoom.
+ */
+function applyZoom(): void {
+  zoom = clampZoom(zoom);
+  el.stageCanvas.style.transform = zoom === 1 ? '' : `scale(${zoom})`;
+  el.btnZoomReset.textContent = formatZoom(zoom);
+  el.btnZoomReset.setAttribute('aria-label', `Zoom: ${formatZoom(zoom)}`);
+}
+
+function setZoom(next: number, announce = true): void {
+  const before = zoom;
+  zoom = clampZoom(next);
+  applyZoom();
+  if (announce && Math.abs(before - zoom) > 1e-6) status(`Zoom ${formatZoom(zoom)}`);
+}
+
+/** Natural size of the drawing, from its viewBox. */
+function contentSize(): { width: number; height: number } | null {
+  const svg = el.stageCanvas.querySelector('svg');
+  if (!svg) return null;
+  const vb = svg.getAttribute('viewBox');
+  if (!vb) return null;
+  const [, , width, height] = vb.split(/[\s,]+/).map(Number);
+  if (!width || !height || !Number.isFinite(width) || !Number.isFinite(height)) return null;
+  return { width, height };
+}
+
+function zoomToFit(announce = true): void {
+  const content = contentSize();
+  if (!content) return;
+  const pad = 32;
+  const viewport = {
+    width: Math.max(1, el.stage.clientWidth - pad),
+    height: Math.max(1, el.stage.clientHeight - pad),
+  };
+  zoom = fitZoom(content, viewport);
+  applyZoom();
+  if (announce) status(`Fit to pane (${formatZoom(zoom)})`);
+}
+
+/** Size the SVG to its viewBox so zoom has a natural 100% to work from. */
+function setNaturalSize(svg: SVGSVGElement): void {
+  const vb = svg.getAttribute('viewBox');
+  if (!vb) return;
+  const [, , width, height] = vb.split(/[\s,]+/).map(Number);
+  if (!width || !height) return;
+  svg.style.width = `${width}px`;
+  svg.style.height = `${height}px`;
+  svg.style.maxWidth = 'none';
 }
 
 // ---------------------------------------------------------------------------
@@ -551,6 +1180,45 @@ function wireEvents(): void {
     status(`Loaded the ${starter.label.toLowerCase()} starter`);
   });
 
+  // Dragging. Pointer events cover mouse, trackpad, touch and pen alike.
+  el.stage.addEventListener('pointerdown', onPointerDown);
+  el.stage.addEventListener('pointermove', onPointerMove);
+  el.stage.addEventListener('pointerup', onPointerUp);
+  el.stage.addEventListener('pointercancel', onPointerUp);
+  el.stage.addEventListener('pointerleave', onPointerUp);
+  el.btnResetLayout.addEventListener('click', resetLayout);
+
+  // Zoom
+  el.btnZoomIn.addEventListener('click', () => {
+    userSetZoom = true;
+    setZoom(stepZoom(zoom, 1));
+  });
+  el.btnZoomOut.addEventListener('click', () => {
+    userSetZoom = true;
+    setZoom(stepZoom(zoom, -1));
+  });
+  el.btnZoomReset.addEventListener('click', () => {
+    userSetZoom = true;
+    // Already at 100%? Then the useful next move is to fit.
+    if (Math.abs(zoom - 1) < 1e-6) zoomToFit();
+    else setZoom(1);
+  });
+  el.btnZoomFit.addEventListener('click', () => {
+    userSetZoom = true;
+    zoomToFit();
+  });
+  // Ctrl/Cmd + wheel is the conventional zoom gesture; plain wheel still scrolls.
+  el.stage.addEventListener(
+    'wheel',
+    (e) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      userSetZoom = true;
+      setZoom(stepZoom(zoom, e.deltaY < 0 ? 1 : -1), false);
+    },
+    { passive: false },
+  );
+
   el.btnExpand.addEventListener('click', toggleExpand);
   document.addEventListener('fullscreenchange', syncExpandButton);
   document.addEventListener('webkitfullscreenchange', syncExpandButton);
@@ -584,6 +1252,10 @@ syncThemeButton();
 syncExpandButton();
 configureMermaid();
 wireEvents();
+
+const savedOffsets = readStored(OFFSETS_KEY);
+if (savedOffsets) offsets = parseOffsets(savedOffsets);
+el.btnResetLayout.hidden = offsets.size === 0;
 
 const savedSource = readStored(SOURCE_KEY);
 const savedTitle = readStored(TITLE_KEY);

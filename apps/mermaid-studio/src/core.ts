@@ -365,6 +365,327 @@ export function starterById(id: string): Starter | null {
 }
 
 // ---------------------------------------------------------------------------
+// Layout nudging: SVG path warping
+// ---------------------------------------------------------------------------
+
+export interface Delta {
+  dx: number;
+  dy: number;
+}
+
+export const NO_DELTA: Delta = { dx: 0, dy: 0 };
+
+interface PathCommand {
+  cmd: string;
+  nums: number[];
+}
+
+/** Number of leading numbers in a command that are NOT a trailing coordinate pair. */
+const NON_COORD_PREFIX: Record<string, number> = { A: 5, a: 5 };
+
+export function parsePath(d: string): PathCommand[] {
+  const out: PathCommand[] = [];
+  const re = /([MmLlHhVvCcSsQqTtAaZz])([^MmLlHhVvCcSsQqTtAaZz]*)/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(d)) !== null) {
+    const cmd = m[1] ?? '';
+    const nums = (m[2] ?? '')
+      .split(/[\s,]+/)
+      .filter((s) => s !== '')
+      .map(Number)
+      .filter((n) => Number.isFinite(n));
+    out.push({ cmd, nums });
+  }
+  return out;
+}
+
+function formatNum(n: number): string {
+  return Number.isInteger(n) ? String(n) : String(Math.round(n * 1000) / 1000);
+}
+
+export function serialisePath(parts: readonly PathCommand[]): string {
+  return parts
+    .map((p) => (p.nums.length === 0 ? p.cmd : `${p.cmd}${p.nums.map(formatNum).join(',')}`))
+    .join('');
+}
+
+/**
+ * Translate a path so its start follows `startDelta` and its end follows
+ * `endDelta`, with everything in between interpolated. This keeps an edge
+ * attached to both of its nodes when one of them is dragged, instead of the
+ * edge detaching and the diagram looking broken.
+ *
+ * Absolute commands only, which is what Mermaid emits. Relative commands are
+ * left untouched rather than being corrupted.
+ */
+export function warpPath(d: string, startDelta: Delta, endDelta: Delta): string {
+  if (startDelta.dx === 0 && startDelta.dy === 0 && endDelta.dx === 0 && endDelta.dy === 0) {
+    return d;
+  }
+  const parts = parsePath(d);
+  const movable = parts.filter((p) => p.cmd !== 'Z' && p.cmd !== 'z' && p.nums.length > 0);
+  const n = movable.length;
+  if (n === 0) return d;
+
+  let i = 0;
+  for (const part of parts) {
+    if (part.cmd === 'Z' || part.cmd === 'z' || part.nums.length === 0) continue;
+    // A single-coordinate path is both ends at once, so it takes the mean.
+    const t = n === 1 ? 0.5 : i / (n - 1);
+    const dx = startDelta.dx * (1 - t) + endDelta.dx * t;
+    const dy = startDelta.dy * (1 - t) + endDelta.dy * t;
+    i += 1;
+
+    const upper = part.cmd.toUpperCase();
+    if (part.cmd !== upper) continue; // relative: deltas do not apply
+
+    if (upper === 'H') {
+      part.nums = part.nums.map((v) => v + dx);
+      continue;
+    }
+    if (upper === 'V') {
+      part.nums = part.nums.map((v) => v + dy);
+      continue;
+    }
+    const skip = NON_COORD_PREFIX[upper] ?? 0;
+    for (let k = skip; k + 1 < part.nums.length; k += 2) {
+      part.nums[k] = (part.nums[k] ?? 0) + dx;
+      part.nums[k + 1] = (part.nums[k + 1] ?? 0) + dy;
+    }
+  }
+  return serialisePath(parts);
+}
+
+export interface Box {
+  cx: number;
+  cy: number;
+  hw: number;
+  hh: number;
+}
+
+/**
+ * Where a line from a box's centre towards `to` crosses the box border.
+ * Used to re-route a connector so it stops at the node edge rather than
+ * running into the middle of the shape.
+ */
+export function clipToBox(box: Box, to: { x: number; y: number }): { x: number; y: number } {
+  const dx = to.x - box.cx;
+  const dy = to.y - box.cy;
+  if (dx === 0 && dy === 0) return { x: box.cx, y: box.cy };
+  const sx = dx === 0 ? Infinity : box.hw / Math.abs(dx);
+  const sy = dy === 0 ? Infinity : box.hh / Math.abs(dy);
+  const s = Math.min(sx, sy);
+  if (!Number.isFinite(s)) return { x: box.cx, y: box.cy };
+  return { x: box.cx + dx * s, y: box.cy + dy * s };
+}
+
+/**
+ * A clean connector between two boxes: a straight segment from border to
+ * border. Re-routing beats warping the original curve, which distorts into
+ * S-bends once a node moves any distance.
+ */
+export function connectorPath(from: Box, to: Box): string {
+  const a = clipToBox(from, { x: to.cx, y: to.cy });
+  const b = clipToBox(to, { x: from.cx, y: from.cy });
+  const round = (n: number): number => Math.round(n * 100) / 100;
+  return `M${round(a.x)},${round(a.y)}L${round(b.x)},${round(b.y)}`;
+}
+
+/** Union of boxes plus padding, as an SVG viewBox string. */
+export function viewBoxFor(
+  boxes: readonly Box[],
+  base: { x: number; y: number; width: number; height: number },
+  pad = 24,
+): string {
+  let minX = base.x;
+  let minY = base.y;
+  let maxX = base.x + base.width;
+  let maxY = base.y + base.height;
+  for (const b of boxes) {
+    minX = Math.min(minX, b.cx - b.hw - pad);
+    minY = Math.min(minY, b.cy - b.hh - pad);
+    maxX = Math.max(maxX, b.cx + b.hw + pad);
+    maxY = Math.max(maxY, b.cy + b.hh + pad);
+  }
+  const round = (n: number): number => Math.round(n * 100) / 100;
+  return `${round(minX)} ${round(minY)} ${round(maxX - minX)} ${round(maxY - minY)}`;
+}
+
+/** First and last coordinate pair of a path, or null when it has none. */
+export function pathEndpoints(d: string): { start: { x: number; y: number }; end: { x: number; y: number } } | null {
+  const pairs: Array<{ x: number; y: number }> = [];
+  for (const part of parsePath(d)) {
+    const upper = part.cmd.toUpperCase();
+    if (upper === 'Z' || part.nums.length < 2) continue;
+    const skip = NON_COORD_PREFIX[upper] ?? 0;
+    for (let k = skip; k + 1 < part.nums.length; k += 2) {
+      const x = part.nums[k];
+      const y = part.nums[k + 1];
+      if (x !== undefined && y !== undefined) pairs.push({ x, y });
+    }
+  }
+  const start = pairs[0];
+  const end = pairs[pairs.length - 1];
+  if (!start || !end) return null;
+  return { start, end };
+}
+
+/** Read `translate(x, y)` out of a transform attribute. */
+export function parseTranslate(transform: string | null): { x: number; y: number } | null {
+  if (!transform) return null;
+  const m = /translate\(\s*(-?[\d.]+)\s*[, ]\s*(-?[\d.]+)?\s*\)/.exec(transform);
+  if (!m || m[1] === undefined) return null;
+  return { x: Number(m[1]), y: Number(m[2] ?? 0) };
+}
+
+/**
+ * Mermaid prefixes every element id with the render id, which changes on each
+ * render. Strip it so a nudged node keeps its position across re-renders.
+ */
+export function stableKey(id: string | null, renderId: string): string | null {
+  if (!id) return null;
+  return id.startsWith(`${renderId}-`) ? id.slice(renderId.length + 1) : id;
+}
+
+export function serialiseOffsets(offsets: ReadonlyMap<string, Delta>): string {
+  return JSON.stringify(Object.fromEntries(offsets));
+}
+
+export function parseOffsets(json: string): Map<string, Delta> {
+  const out = new Map<string, Delta>();
+  try {
+    const data: unknown = JSON.parse(json);
+    if (typeof data !== 'object' || data === null) return out;
+    for (const [key, value] of Object.entries(data as Record<string, unknown>)) {
+      if (typeof value !== 'object' || value === null) continue;
+      const { dx, dy } = value as { dx?: unknown; dy?: unknown };
+      if (typeof dx === 'number' && typeof dy === 'number' && Number.isFinite(dx) && Number.isFinite(dy)) {
+        out.set(key, { dx, dy });
+      }
+    }
+  } catch {
+    /* unusable payload; start with no offsets */
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Zoom
+// ---------------------------------------------------------------------------
+
+export const MIN_ZOOM = 0.2;
+export const MAX_ZOOM = 4;
+const ZOOM_STEPS = [0.2, 0.25, 0.33, 0.5, 0.67, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4];
+
+export function clampZoom(z: number): number {
+  if (!Number.isFinite(z)) return 1;
+  return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z));
+}
+
+/** Next stop up or down the zoom ladder, so clicks feel even rather than linear. */
+export function stepZoom(current: number, direction: 1 | -1): number {
+  const z = clampZoom(current);
+  if (direction === 1) {
+    for (const stop of ZOOM_STEPS) if (stop > z + 1e-6) return stop;
+    return MAX_ZOOM;
+  }
+  for (let i = ZOOM_STEPS.length - 1; i >= 0; i -= 1) {
+    const stop = ZOOM_STEPS[i];
+    if (stop !== undefined && stop < z - 1e-6) return stop;
+  }
+  return MIN_ZOOM;
+}
+
+/** Scale that fits `content` inside `viewport`, never magnifying past 1. */
+export function fitZoom(
+  content: { width: number; height: number },
+  viewport: { width: number; height: number },
+): number {
+  if (content.width <= 0 || content.height <= 0 || viewport.width <= 0 || viewport.height <= 0) {
+    return 1;
+  }
+  return clampZoom(Math.min(viewport.width / content.width, viewport.height / content.height, 1));
+}
+
+export function formatZoom(z: number): string {
+  return `${Math.round(clampZoom(z) * 100)}%`;
+}
+
+// ---------------------------------------------------------------------------
+// Free-form dragging for diagrams Mermaid does not build from nodes
+// ---------------------------------------------------------------------------
+
+/**
+ * A structural key for an element, so a free-form move can be re-applied to
+ * the same element after a re-render. Sequence, journey, gantt and pie charts
+ * carry no ids, so position in the tree is the only stable handle available.
+ */
+export function structuralKey(
+  path: ReadonlyArray<{ tag: string; index: number }>,
+): string {
+  return path.map((p) => `${p.tag}:${p.index}`).join('/');
+}
+
+/** Compose a base transform with a translation, keeping the base intact. */
+export function withTranslate(base: string | null, dx: number, dy: number): string {
+  const round = (n: number): number => Math.round(n * 100) / 100;
+  const move = `translate(${round(dx)}, ${round(dy)})`;
+  const trimmed = (base ?? '').trim();
+  return trimmed === '' ? move : `${move} ${trimmed}`;
+}
+
+// ---------------------------------------------------------------------------
+// Quadrant charts: the one diagram type whose syntax carries coordinates
+// ---------------------------------------------------------------------------
+
+export interface QuadrantPoint {
+  label: string;
+  x: number;
+  y: number;
+  /** Index of the source line holding this point. */
+  line: number;
+}
+
+const QUADRANT_POINT = /^(\s*)(.+?):\s*\[\s*([\d.]+)\s*,\s*([\d.]+)\s*\]\s*$/;
+
+export function clamp01(n: number): number {
+  if (!Number.isFinite(n)) return 0;
+  return Math.min(1, Math.max(0, n));
+}
+
+/** Points declared in a quadrantChart source, in document order. */
+export function parseQuadrantPoints(source: string): QuadrantPoint[] {
+  const out: QuadrantPoint[] = [];
+  source.split('\n').forEach((raw, line) => {
+    const m = QUADRANT_POINT.exec(raw);
+    if (!m || m[2] === undefined || m[3] === undefined || m[4] === undefined) return;
+    const label = m[2].trim();
+    // Axis and quadrant declarations are not data points.
+    if (/^(x-axis|y-axis|quadrant-[1-4]|title|classDef|class)\b/i.test(label)) return;
+    out.push({ label, x: Number(m[3]), y: Number(m[4]), line });
+  });
+  return out;
+}
+
+/**
+ * Rewrite one point's coordinates in a quadrantChart source, preserving the
+ * label, indentation and every other line. Values are clamped to Mermaid's
+ * documented 0–1 range and written to two decimals.
+ */
+export function setQuadrantPoint(source: string, label: string, x: number, y: number): string {
+  const lines = source.split('\n');
+  const target = parseQuadrantPoints(source).find((p) => p.label === label);
+  if (!target) return source;
+  const raw = lines[target.line];
+  if (raw === undefined) return source;
+  const m = QUADRANT_POINT.exec(raw);
+  if (!m) return source;
+  const indent = m[1] ?? '';
+  lines[target.line] = `${indent}${label}: [${clamp01(x).toFixed(2)}, ${clamp01(y).toFixed(2)}]`;
+  return lines.join('\n');
+}
+
+// ---------------------------------------------------------------------------
 // Mermaid theming from the app's own palette
 // ---------------------------------------------------------------------------
 

@@ -87,6 +87,24 @@
           <h3 id="preview-title">Preview</h3>
           <div class="pane-head-right">
             <p class="pane-meta" id="preview-meta">&nbsp;</p>
+            <div class="zoom" role="group" aria-label="Zoom">
+              <button type="button" class="btn btn-icon" id="btn-zoom-out" aria-label="Zoom out" title="Zoom out">
+                <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none"
+                  stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14"/></svg>
+              </button>
+              <button type="button" class="btn btn-zoom-level" id="btn-zoom-reset"
+                title="Reset to 100%, or fit if already there">100%</button>
+              <button type="button" class="btn btn-icon" id="btn-zoom-in" aria-label="Zoom in" title="Zoom in">
+                <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none"
+                  stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+              </button>
+              <button type="button" class="btn btn-icon" id="btn-zoom-fit" aria-label="Fit to the pane" title="Fit">
+                <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none"
+                  stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M4 9V4h5M20 9V4h-5M20 15v5h-5M4 15v5h5"/></svg>
+              </button>
+            </div>
+            <button type="button" class="btn btn-small" id="btn-reset-layout" hidden>Reset layout</button>
             <button type="button" class="btn btn-icon" id="btn-expand"
               aria-label="Expand the preview to full screen" aria-pressed="false" title="Full screen">
               <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" width="16" height="16"
@@ -98,9 +116,11 @@
           </div>
         </div>
         <div class="stage" id="stage" aria-live="polite">
-          <div class="stage-empty">
-            <p>Nothing to render yet.</p>
-            <p class="dim">Choose a starter below, or start typing in the source below.</p>
+          <div class="stage-canvas" id="stage-canvas">
+            <div class="stage-empty">
+              <p>Nothing to render yet.</p>
+              <p class="dim">Choose a starter below, or start typing in the source below.</p>
+            </div>
           </div>
         </div>
         <p class="pane-foot" id="preview-foot">Diagrams follow the page theme.</p>

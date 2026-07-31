@@ -291,18 +291,27 @@ input:focus, textarea:focus, select:focus { border-color: var(--accent); outline
   flex: 1;
   min-height: 520px;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
-  padding: 20px;
+  padding: 16px;
   overflow: auto;
   background:
     linear-gradient(var(--line) 1px, transparent 1px) 0 0 / 100% 28px,
     linear-gradient(90deg, var(--line) 1px, transparent 1px) 0 0 / 28px 100%,
     var(--bg);
 }
-.stage > svg { max-width: 100%; height: auto; }
+/* The zoom wrapper. The SVG keeps its natural size inside it; scaling this
+   element means the stage scrolls normally and pointer maths stays honest. */
+.stage-canvas {
+  transform-origin: 0 0;
+  margin: auto;
+  transition: transform 0.12s var(--ease);
+}
+.stage.is-dragging .stage-canvas { transition: none; }
+.stage-canvas > svg { display: block; }
 
 .stage-empty, .stage-error {
+  align-self: center;
   text-align: center;
   color: var(--ink-2);
   font-size: 0.9rem;
@@ -325,6 +334,39 @@ input:focus, textarea:focus, select:focus { border-color: var(--accent); outline
 .stage-error .hint { color: var(--ink-3); font-size: 0.82rem; margin-top: 10px; }
 
 .stale { opacity: 0.55; transition: opacity 0.2s var(--ease); }
+
+/* ---------- dragging ---------- */
+
+.btn-small { padding: 3px 9px; font-size: 0.76rem; }
+
+.zoom { display: inline-flex; align-items: center; gap: 2px; }
+.zoom .btn-icon { padding: 4px 6px; }
+.btn-zoom-level {
+  padding: 3px 6px;
+  font: 400 0.74rem/1.4 var(--font-mono);
+  min-width: 52px;
+  text-align: center;
+  border-color: transparent;
+}
+.btn-zoom-level:hover { border-color: var(--line-strong); }
+
+.stage .is-draggable { cursor: grab; }
+.stage.is-dragging .is-draggable { cursor: grabbing; }
+.stage.is-dragging { user-select: none; }
+
+/* A moved node keeps a quiet marker so it is clear what has been adjusted. */
+.stage .is-moved > rect,
+.stage .is-moved > circle,
+.stage .is-moved > polygon,
+.stage .is-moved > path {
+  stroke-dasharray: 4 3;
+}
+
+.stage .is-draggable:hover > rect,
+.stage .is-draggable:hover > circle,
+.stage .is-draggable:hover > polygon {
+  filter: brightness(0.97);
+}
 
 /* ---------- expanded preview ----------
    Native fullscreen when the browser allows it; otherwise a fixed overlay.

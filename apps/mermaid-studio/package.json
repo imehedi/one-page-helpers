@@ -8,7 +8,7 @@
     "typecheck": "tsc --noEmit",
     "test": "node build.mjs --test && node dist/core.test.cjs && node scripts/parse-starters.mjs",
     "build": "node build.mjs",
-    "smoke": "node scripts/smoke.mjs",
+    "smoke": "node scripts/smoke.mjs && node scripts/drag.test.mjs",
     "all": "npm run typecheck && npm run test && npm run build && npm run smoke"
   },
   "devDependencies": {
