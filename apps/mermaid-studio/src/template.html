@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mermaid Studio</title>
+<meta name="description" content="Write Mermaid diagrams and see them render live. Mermaid is bundled into the page, so the whole thing works with no network.">
+<meta name="theme-color" content="#1e3a6e">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231e3a6e'/%3E%3Cg fill='none' stroke='%23ffffff' stroke-width='2.2' stroke-linecap='round'%3E%3Cpath d='M8 11h6M18 11h6M11 21h10'/%3E%3Cpath d='M11 13v6M21 13v6'/%3E%3C/g%3E%3C/svg%3E">
+<!-- Google tag (gtag.js) -->
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-PNL7YF93WL"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+  gtag('config', 'G-PNL7YF93WL');
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Ubuntu:wght@400;500;700&family=Ubuntu+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/*__CSS__*/
+</style>
+</head>
+<script>
+// Applied before first paint so the page never flashes the wrong theme.
+(function () {
+  try {
+    var saved = localStorage.getItem('slacalc.theme');
+    var dark = saved ? saved === 'dark'
+      : window.matchMedia('(prefers-color-scheme: dark)').matches;
+    if (dark) document.documentElement.setAttribute('data-theme', 'dark');
+  } catch (e) { /* storage blocked; light theme is a fine default */ }
+})();
+</script>
+<body>
+
+<header class="masthead">
+  <div class="brand">
+    <svg class="mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+      <rect width="32" height="32" rx="7" class="mark-bg"/>
+      <g fill="none" class="mark-line" stroke-width="2.2" stroke-linecap="round">
+        <path d="M8 11h6M18 11h6M11 21h10"/>
+        <path d="M11 13v6M21 13v6"/>
+      </g>
+    </svg>
+    <div>
+      <h1>Mermaid Studio</h1>
+      <p class="tagline">Diagrams as text, rendered as you type</p>
+    </div>
+  </div>
+  <div class="masthead-actions">
+    <button type="button" class="btn btn-icon" id="btn-theme" aria-label="Switch to dark theme" title="Switch theme">
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" width="17" height="17">
+        <g class="ico-sun" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <circle cx="12" cy="12" r="4.2"/>
+          <path d="M12 2.6v2.2M12 19.2v2.2M2.6 12h2.2M19.2 12h2.2M5.4 5.4l1.6 1.6M17 17l1.6 1.6M18.6 5.4L17 7M7 17l-1.6 1.6"/>
+        </g>
+        <path class="ico-moon" d="M20 14.2A8.2 8.2 0 0 1 9.8 4a8.4 8.4 0 1 0 10.2 10.2z" fill="currentColor"/>
+      </svg>
+    </button>
+    <button type="button" class="btn" id="btn-copy">Copy source</button>
+    <button type="button" class="btn" id="btn-mmd">.mmd</button>
+    <button type="button" class="btn" id="btn-svg">SVG</button>
+    <button type="button" class="btn btn-primary" id="btn-png">PNG</button>
+  </div>
+</header>
+
+<main>
+  <section class="band band-a studio" aria-labelledby="studio-title">
+  <div class="band-inner">
+    <div class="sec-head">
+      <div>
+        <h2 id="studio-title">Studio</h2>
+        <p class="sec-sub">The diagram sits above its source, and expands to full screen when you need the room. Rendering happens in the page &mdash; nothing is uploaded anywhere.</p>
+      </div>
+      <div class="studio-controls">
+        <label class="sr-only" for="title-input">Diagram title</label>
+        <input id="title-input" type="text" maxlength="80" placeholder="Diagram title" autocomplete="off">
+        <button type="button" class="btn" id="btn-clear">Clear</button>
+      </div>
+    </div>
+
+    <div class="workspace">
+      <section class="pane pane-preview" id="preview-pane" aria-labelledby="preview-title">
+        <div class="pane-head">
+          <h3 id="preview-title">Preview</h3>
+          <div class="pane-head-right">
+            <p class="pane-meta" id="preview-meta">&nbsp;</p>
+            <button type="button" class="btn btn-icon" id="btn-expand"
+              aria-label="Expand the preview to full screen" aria-pressed="false" title="Full screen">
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" width="16" height="16"
+                fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path class="ico-expand" d="M9 4H4v5M15 4h5v5M15 20h5v-5M9 20H4v-5"/>
+                <path class="ico-collapse" d="M4 9h5V4M20 9h-5V4M20 15h-5v5M4 15h5v5"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+        <div class="stage" id="stage" aria-live="polite">
+          <div class="stage-empty">
+            <p>Nothing to render yet.</p>
+            <p class="dim">Choose a starter below, or start typing in the source below.</p>
+          </div>
+        </div>
+        <p class="pane-foot" id="preview-foot">Diagrams follow the page theme.</p>
+      </section>
+
+      <section class="pane pane-editor" aria-labelledby="editor-title">
+        <div class="pane-head">
+          <h3 id="editor-title">Source</h3>
+          <p class="pane-meta" id="editor-meta">&nbsp;</p>
+        </div>
+        <label class="sr-only" for="editor">Mermaid source</label>
+        <textarea id="editor" spellcheck="false" autocapitalize="off" autocorrect="off"
+          placeholder="flowchart LR&#10;    A[Start] --> B[Finish]"></textarea>
+        <p class="pane-foot">Tab indents &middot; <kbd>Ctrl</kbd>/<kbd>Cmd</kbd> + <kbd>Enter</kbd> renders now</p>
+      </section>
+    </div>
+  </div>
+  </section>
+
+  <section class="band band-b starters" aria-labelledby="starters-title">
+  <div class="band-inner">
+    <div class="sec-head">
+      <div>
+        <h2 id="starters-title">Starters</h2>
+        <p class="sec-sub">Working diagrams for the conversations these tools exist for. Selecting one replaces the source.</p>
+      </div>
+    </div>
+    <div class="starter-grid" id="starter-grid"></div>
+  </div>
+  </section>
+
+  <section class="band band-a syntax" aria-labelledby="syntax-title">
+  <div class="band-inner">
+    <div class="sec-head">
+      <div>
+        <h2 id="syntax-title">Syntax worth remembering</h2>
+        <p class="sec-sub">The handful of forms that cover most diagrams drawn in a meeting.</p>
+      </div>
+    </div>
+    <div class="cheat-grid" id="cheat-grid"></div>
+  </div>
+  </section>
+</main>
+
+<footer>
+  <p>Mermaid is bundled into this page, so the studio works with no network at all. Your source stays in this
+  browser tab (sessionStorage) and is cleared when the tab closes.</p>
+  <p>Diagram syntax is Mermaid's; see <a href="https://mermaid.js.org/">mermaid.js.org</a> for the full reference.</p>
+  <p class="build"><span class="version">local build</span></p>
+</footer>
+
+<p class="status" id="status" role="status" aria-live="polite"></p>
+
+<script>
+/*__JS__*/
+</script>
+</body>
+</html>

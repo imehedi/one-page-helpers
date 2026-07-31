@@ -1,0 +1,452 @@
+/* Mermaid Studio — stylesheet
+   Shares the collection's design language: mehedi.me blue signature,
+   Ubuntu / Ubuntu Mono only, hairline structure, alternating full-bleed bands. */
+
+/* ---------- tokens ---------- */
+
+:root {
+  --bg: #ffffff;
+  --wash: #f0f4fb;
+  --pale: #edf2fa;
+  --ink: #0d1f3c;
+  --ink-2: #4a5a74;
+  --ink-3: #586781;
+  --line: #e4ecf8;
+  --line-strong: #c4d0e8;
+
+  --accent: #2952a8;
+  --accent-strong: #1e3a6e;
+  --cornflower: #4a7bc8;
+  --steel: #8fb0d8;
+  --accent-soft: #edf2fa;
+  --accent-ink: #ffffff;
+
+  --danger: #a33a30;
+  --danger-soft: #f7ebea;
+  --success: #1f6b53;
+
+  --font-display: "Ubuntu", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-sans: "Ubuntu", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "Ubuntu Mono", ui-monospace, Menlo, Consolas, monospace;
+
+  --ease: cubic-bezier(0.23, 1, 0.32, 1);
+  --maxw: 1240px;
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  --bg: #0b1729;
+  --wash: #12233c;
+  --pale: #1a2d4a;
+  --ink: #e9eff8;
+  --ink-2: #adc0da;
+  --ink-3: #889fb0;
+  --line: #1c3050;
+  --line-strong: #2b4468;
+
+  --accent: #7aa6e6;
+  --accent-strong: #a8c6f0;
+  --cornflower: #6f9fe0;
+  --steel: #46618a;
+  --accent-soft: #17293f;
+  --accent-ink: #0b1729;
+
+  --danger: #e58a7d;
+  --danger-soft: #2b1a1a;
+  --success: #6fc7a5;
+
+  color-scheme: dark;
+}
+
+/* ---------- base ---------- */
+
+*, *::before, *::after { box-sizing: border-box; }
+
+/* [hidden] must beat every layout rule below. */
+[hidden] { display: none !important; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 400 15px/1.6 var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+h1, h2, h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+p { margin: 0; }
+button { font: inherit; color: inherit; }
+
+.sr-only {
+  position: absolute; width: 1px; height: 1px;
+  margin: -1px; padding: 0; border: 0;
+  clip: rect(0 0 0 0); overflow: hidden; white-space: nowrap;
+}
+
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
+::selection { background: var(--accent-soft); }
+
+kbd {
+  font: 400 0.78em/1 var(--font-mono);
+  border: 1px solid var(--line-strong);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  padding: 2px 5px;
+  color: var(--ink-2);
+}
+
+/* ---------- masthead ---------- */
+
+.masthead {
+  max-width: var(--maxw);
+  margin: 0 auto;
+  padding: 28px 32px 22px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.brand { display: flex; align-items: center; gap: 14px; }
+.mark { width: 34px; height: 34px; flex: none; }
+.mark-bg { fill: var(--accent-strong); }
+.mark-line { stroke: var(--accent-ink); }
+.brand h1 { font-size: 1.15rem; line-height: 1.25; }
+.tagline { color: var(--ink-2); font-size: 0.82rem; }
+.masthead-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+/* ---------- bands ---------- */
+
+.band { border-top: 1px solid var(--line-strong); }
+.band-a { background: var(--bg); }
+.band-b { background: var(--wash); }
+
+.band-inner {
+  max-width: var(--maxw);
+  margin: 0 auto;
+  padding: 34px 32px 48px;
+}
+
+.sec-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+  flex-wrap: wrap;
+  margin-bottom: 26px;
+}
+.sec-head h2 { font-size: 1rem; }
+.sec-sub { color: var(--ink-2); font-size: 0.84rem; max-width: 62ch; margin-top: 3px; }
+
+footer {
+  max-width: var(--maxw);
+  margin: 0 auto;
+  padding: 18px 32px 40px;
+  border-top: 1px solid var(--line);
+  color: var(--ink-3);
+  font-size: 0.78rem;
+}
+footer p { max-width: 88ch; }
+footer p + p { margin-top: 7px; }
+footer a { color: var(--ink-2); }
+footer a:hover { color: var(--accent); }
+
+.build { margin-top: 14px; }
+.version { font-family: var(--font-mono); font-size: 0.78rem; color: var(--ink-3); }
+.version a { color: var(--ink-3); text-decoration: none; }
+.version a:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+
+/* ---------- buttons ---------- */
+
+.btn {
+  appearance: none;
+  border: 1px solid var(--line-strong);
+  background: transparent;
+  border-radius: 7px;
+  padding: 7px 14px;
+  font-size: 0.84rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.15s var(--ease), border-color 0.15s var(--ease),
+    transform 0.1s var(--ease);
+}
+.btn:hover { background: var(--wash); border-color: var(--ink-3); }
+.btn:active { transform: translateY(1px); }
+
+.btn-primary {
+  background: var(--accent-strong);
+  border-color: var(--accent-strong);
+  color: var(--accent-ink);
+}
+.btn-primary:hover { background: var(--accent); border-color: var(--accent); }
+
+.btn.armed { background: var(--danger); border-color: var(--danger); color: var(--accent-ink); }
+
+.btn-icon { padding: 7px 9px; display: inline-flex; align-items: center; color: var(--ink-2); }
+.btn-icon:hover { color: var(--ink); }
+.btn-icon .ico-moon { display: none; }
+:root[data-theme="dark"] .btn-icon .ico-sun { display: none; }
+:root[data-theme="dark"] .btn-icon .ico-moon { display: block; }
+
+/* ---------- inputs ---------- */
+
+input[type="text"], textarea, select {
+  appearance: none;
+  border: 1px solid var(--line-strong);
+  background: var(--bg);
+  border-radius: 7px;
+  padding: 8px 11px;
+  font: 500 0.9rem/1.4 var(--font-sans);
+  color: var(--ink);
+  min-width: 0;
+  transition: border-color 0.15s var(--ease);
+}
+input:hover, textarea:hover, select:hover { border-color: var(--ink-3); }
+input:focus, textarea:focus, select:focus { border-color: var(--accent); outline: none; }
+
+.studio-controls { display: flex; gap: 8px; align-items: center; }
+.studio-controls input { width: 240px; }
+
+/* ---------- workspace ---------- */
+
+/* Stacked, not side by side: the diagram is the subject, its source the
+   supporting detail underneath. */
+.workspace {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--bg);
+  overflow: hidden;
+}
+
+.pane-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--pale);
+}
+.pane-head h3 {
+  font-size: 0.74rem;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+.pane-meta {
+  font: 400 0.74rem/1.4 var(--font-mono);
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
+.pane-head-right { display: flex; align-items: center; gap: 10px; }
+.pane-head-right .btn-icon { padding: 4px 6px; }
+
+/* icon swaps with state */
+.ico-collapse { display: none; }
+.is-expanded .ico-expand { display: none; }
+.is-expanded .ico-collapse { display: block; }
+
+.pane-foot {
+  padding: 9px 16px;
+  border-top: 1px solid var(--line);
+  font-size: 0.74rem;
+  color: var(--ink-3);
+}
+.pane-foot.is-error { color: var(--danger); }
+
+#editor {
+  flex: 1;
+  min-height: 360px;
+  resize: vertical;
+  border: 0;
+  border-radius: 0;
+  background: var(--bg);
+  font: 400 0.86rem/1.65 var(--font-mono);
+  padding: 16px;
+  tab-size: 4;
+}
+#editor:focus { outline: none; }
+
+/* ---------- preview stage ---------- */
+
+.stage {
+  flex: 1;
+  min-height: 520px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  overflow: auto;
+  background:
+    linear-gradient(var(--line) 1px, transparent 1px) 0 0 / 100% 28px,
+    linear-gradient(90deg, var(--line) 1px, transparent 1px) 0 0 / 28px 100%,
+    var(--bg);
+}
+.stage > svg { max-width: 100%; height: auto; }
+
+.stage-empty, .stage-error {
+  text-align: center;
+  color: var(--ink-2);
+  font-size: 0.9rem;
+  padding: 24px;
+  background: var(--bg);
+  border-radius: 8px;
+  max-width: 46ch;
+}
+.stage-empty .dim { color: var(--ink-3); font-size: 0.84rem; margin-top: 6px; }
+
+.stage-error { color: var(--danger); text-align: left; }
+.stage-error .err-title { font-weight: 700; margin-bottom: 8px; }
+.stage-error pre {
+  margin: 0;
+  font: 400 0.78rem/1.5 var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--ink-2);
+}
+.stage-error .hint { color: var(--ink-3); font-size: 0.82rem; margin-top: 10px; }
+
+.stale { opacity: 0.55; transition: opacity 0.2s var(--ease); }
+
+/* ---------- expanded preview ----------
+   Native fullscreen when the browser allows it; otherwise a fixed overlay.
+   Both end up as .is-expanded, so one rule set covers each case. */
+
+.pane-preview.is-expanded {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  border-radius: 0;
+  border: 0;
+  background: var(--bg);
+}
+
+/* :fullscreen needs its own selector; it cannot be grouped with the class. */
+.pane-preview:fullscreen { border-radius: 0; border: 0; background: var(--bg); }
+.pane-preview:fullscreen .stage,
+.pane-preview.is-expanded .stage { min-height: 0; }
+
+.pane-preview:-webkit-full-screen { border-radius: 0; border: 0; background: var(--bg); }
+
+body.has-expanded-preview { overflow: hidden; }
+
+/* ---------- starters ---------- */
+
+.starter-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 1px;
+  background: var(--line);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.starter {
+  appearance: none;
+  border: 0;
+  background: var(--bg);
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  padding: 20px 22px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  cursor: pointer;
+  transition: background-color 0.16s var(--ease);
+}
+.starter:hover { background: var(--wash); }
+.starter:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+.starter-kind {
+  font: 400 0.7rem/1.5 var(--font-mono);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--cornflower);
+}
+.starter-name { font-weight: 700; font-size: 0.98rem; letter-spacing: -0.01em; }
+.starter:hover .starter-name { color: var(--accent); }
+.starter-blurb { font-size: 0.82rem; color: var(--ink-2); margin-top: 4px; max-width: 40ch; }
+
+.starter.is-active { background: var(--accent-soft); }
+.starter.is-active .starter-name { color: var(--accent); }
+
+/* ---------- cheat sheet ---------- */
+
+.cheat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 22px 28px;
+}
+
+.cheat h3 {
+  font-size: 0.74rem;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line-strong);
+  margin-bottom: 10px;
+}
+.cheat dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; align-items: baseline; }
+.cheat dt { font: 400 0.8rem/1.5 var(--font-mono); color: var(--ink); white-space: nowrap; }
+.cheat dd { margin: 0; font-size: 0.82rem; color: var(--ink-2); }
+
+/* ---------- status toast ---------- */
+
+.status {
+  position: fixed;
+  left: 24px;
+  bottom: 24px;
+  background: var(--ink);
+  color: var(--bg);
+  border-radius: 8px;
+  padding: 9px 16px;
+  font-size: 0.84rem;
+  font-weight: 500;
+  opacity: 0;
+  transform: translateY(6px);
+  pointer-events: none;
+  transition: opacity 0.2s var(--ease), transform 0.2s var(--ease);
+  max-width: min(420px, calc(100vw - 48px));
+}
+.status.show { opacity: 1; transform: translateY(0); }
+.status.error { background: var(--danger); color: #fff; }
+
+/* ---------- responsive ---------- */
+
+@media (max-width: 1000px) {
+  .workspace { grid-template-columns: 1fr; }
+  #editor, .stage { min-height: 340px; }
+}
+
+@media (max-width: 720px) {
+  .masthead, .band-inner, footer { padding-left: 20px; padding-right: 20px; }
+  .masthead { flex-direction: column; align-items: flex-start; }
+  .studio-controls { width: 100%; }
+  .studio-controls input { flex: 1; width: auto; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0.01ms !important; }
+}

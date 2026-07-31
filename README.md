@@ -13,6 +13,7 @@ Ideas where unique, are shared free of cost and liability. You are welcome to us
 | Helper | Path | Purpose |
 | --- | --- | --- |
 | Error-Budget Workbench | `apps/error-budget/` | SLA and error-budget maths with session-scoped service tiers and Excel import |
+| Mermaid Studio | `apps/mermaid-studio/` | Live Mermaid editor with starters, syntax reference and SVG/PNG export; Mermaid is vendored, so it works offline |
 
 ## Repository layout
 
