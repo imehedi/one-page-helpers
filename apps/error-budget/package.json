@@ -1,0 +1,19 @@
+{
+  "name": "sla-calc-html",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Single-file SLA and error-budget workbench. TypeScript source compiled and inlined into one self-contained index.html.",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node build.mjs --test && node dist/core.test.cjs && node dist/xlsx.test.cjs",
+    "build": "node build.mjs",
+    "smoke": "node scripts/smoke.mjs",
+    "all": "npm run typecheck && npm run test && npm run build && npm run smoke"
+  },
+  "devDependencies": {
+    "esbuild": "^0.23.0",
+    "jsdom": "^30.0.1",
+    "typescript": "^5.5.0"
+  }
+}

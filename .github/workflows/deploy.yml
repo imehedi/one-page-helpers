@@ -1,0 +1,75 @@
+# Builds every app under apps/* from TypeScript source with full quality gates
+# (typecheck, unit tests, jsdom smoke test), then assembles and deploys the
+# static site: landing page at the root, each app at /apps/<name>/.
+#
+# One-time repo setup: Settings -> Pages -> Source: "GitHub Actions".
+
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: "**/package-lock.json"
+
+      - name: Build all apps (typecheck, test, build, smoke-test)
+        run: |
+          set -euo pipefail
+          for dir in apps/*/; do
+            if [ -f "$dir/package.json" ]; then
+              echo "::group::$dir"
+              (cd "$dir" && npm ci && npm run all)
+              echo "::endgroup::"
+            fi
+          done
+
+      - name: Assemble site
+        run: |
+          set -euo pipefail
+          mkdir -p _site
+          cp index.html _site/
+          for dir in apps/*/; do
+            name=$(basename "$dir")
+            mkdir -p "_site/apps/$name"
+            cp "$dir/index.html" "_site/apps/$name/"
+            if [ -d "$dir/assets" ]; then
+              cp -r "$dir/assets" "_site/apps/$name/assets"
+            fi
+          done
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4

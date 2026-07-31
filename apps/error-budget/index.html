@@ -1,0 +1,1860 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Error-Budget Workbench</title>
+<meta name="description" content="Convert availability targets into downtime budgets, price affordable downtime as an SLA, and manage session-scoped service-tier definitions.">
+<meta name="theme-color" content="#1e3a6e">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231e3a6e'/%3E%3Cpath d='M8 20a8 8 0 0 1 16 0' fill='none' stroke='%23ffffff' stroke-width='2.6' stroke-linecap='round'/%3E%3Ccircle cx='22.5' cy='13.5' r='2.2' fill='%23ffffff'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Ubuntu:wght@400;500;700&family=Ubuntu+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* Error-Budget Workbench — stylesheet
+   Theme: "Precision Architecture" — the mehedi.me colour system.
+   Five-shade blue signature on white; Ubuntu for display and body,
+   Ubuntu Mono for numerals; hairline structure instead of card boxes. */
+
+/* ---------- tokens (mehedi.me palette, locked May 2026) ---------- */
+
+:root {
+  --bg: #ffffff;            /* pure white, no warm tones */
+  --wash: #f0f4fb;          /* section-alt */
+  --pale: #edf2fa;          /* tags, chips */
+  --ink: #0d1f3c;           /* darkest blue — AAA */
+  --ink-2: #4a5a74;         /* body text — AA */
+  --ink-3: #586781;         /* secondary, labels — AA */
+  --line: #e4ecf8;          /* light dividers */
+  --line-strong: #c4d0e8;   /* borders */
+
+  --accent: #2952a8;        /* royal — accents, links, markers */
+  --accent-strong: #1e3a6e; /* navy — CTAs */
+  --cornflower: #4a7bc8;    /* decorative numbers, large/bold only */
+  --steel: #8fb0d8;         /* decorative only, never text */
+  --accent-soft: #edf2fa;
+  --accent-ink: #ffffff;
+
+  --danger: #a33a30;
+  --danger-soft: #f7ebea;
+
+  --bronze: #96652f;
+  --silver: #7d838b;
+  --gold: #a17b12;
+  --platinum: #566a7c;
+
+  --font-display: "Ubuntu", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-sans: "Ubuntu", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "Ubuntu Mono", ui-monospace, Menlo, Consolas, monospace;
+
+  --ease: cubic-bezier(0.23, 1, 0.32, 1);
+  --maxw: 1240px;
+}
+
+/* ---------- base ---------- */
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html { color-scheme: light; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 400 15px/1.6 var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+h1, h2, h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+p { margin: 0; }
+
+button { font: inherit; color: inherit; }
+
+.sr-only {
+  position: absolute; width: 1px; height: 1px;
+  margin: -1px; padding: 0; border: 0;
+  clip: rect(0 0 0 0); overflow: hidden; white-space: nowrap;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+::selection { background: var(--accent-soft); }
+
+/* ---------- masthead ---------- */
+
+.masthead {
+  max-width: var(--maxw);
+  margin: 0 auto;
+  padding: 28px 32px 22px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.brand { display: flex; align-items: center; gap: 14px; }
+
+.mark { width: 34px; height: 34px; flex: none; }
+.mark-bg { fill: var(--accent-strong); }
+.mark-arc { stroke: var(--accent-ink); }
+.mark-dot { fill: var(--accent-ink); }
+
+.brand h1 { font-size: 1.15rem; line-height: 1.25; }
+
+.tagline { color: var(--ink-2); font-size: 0.82rem; }
+
+.masthead-actions { display: flex; gap: 8px; align-items: center; }
+
+/* ---------- layout ---------- */
+
+main {
+  max-width: var(--maxw);
+  margin: 0 auto;
+  padding: 0 32px 48px;
+}
+
+section { border-top: 1px solid var(--line-strong); padding: 26px 0 40px; }
+
+.sec-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+  flex-wrap: wrap;
+  margin-bottom: 26px;
+}
+
+.sec-head h2 { font-size: 1rem; }
+
+.sec-sub { color: var(--ink-2); font-size: 0.84rem; max-width: 56ch; margin-top: 3px; }
+
+footer {
+  max-width: var(--maxw);
+  margin: 0 auto;
+  padding: 18px 32px 40px;
+  border-top: 1px solid var(--line);
+  color: var(--ink-3);
+  font-size: 0.78rem;
+}
+
+footer p { max-width: 88ch; }
+
+/* ---------- buttons ---------- */
+
+.btn {
+  appearance: none;
+  border: 1px solid var(--line-strong);
+  background: transparent;
+  border-radius: 7px;
+  padding: 7px 14px;
+  font-size: 0.84rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.15s var(--ease), border-color 0.15s var(--ease),
+    transform 0.1s var(--ease);
+}
+
+.btn:hover { background: var(--wash); border-color: var(--ink-3); }
+.btn:active { transform: translateY(1px); }
+
+.btn-primary {
+  background: var(--accent-strong);
+  border-color: var(--accent-strong);
+  color: var(--accent-ink);
+}
+.btn-primary:hover { background: var(--accent); border-color: var(--accent); }
+
+.btn.armed {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: var(--accent-ink);
+}
+
+.link {
+  appearance: none;
+  background: none;
+  border: 0;
+  padding: 2px 4px;
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--accent);
+  cursor: pointer;
+  border-radius: 4px;
+}
+.link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.link.danger { color: var(--danger); }
+.link.danger.armed {
+  background: var(--danger);
+  color: var(--accent-ink);
+  text-decoration: none;
+  padding: 2px 8px;
+}
+
+/* ---------- segmented control ---------- */
+
+.segmented {
+  display: inline-flex;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  padding: 3px;
+  gap: 3px;
+  background: var(--wash);
+}
+
+.segmented [role="tab"] {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  border-radius: 6px;
+  padding: 6px 14px;
+  font-size: 0.84rem;
+  font-weight: 500;
+  color: var(--ink-2);
+  cursor: pointer;
+  transition: background-color 0.15s var(--ease), color 0.15s var(--ease);
+}
+
+.segmented [role="tab"][aria-selected="true"] {
+  background: var(--ink);
+  color: var(--bg);
+}
+
+/* ---------- converter ---------- */
+
+.conv-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: 48px;
+  align-items: start;
+}
+
+.panes form { display: flex; flex-direction: column; gap: 22px; }
+
+.field { display: flex; flex-direction: column; gap: 7px; }
+
+.field > label, .field > .lbl {
+  font-size: 0.76rem;
+  font-weight: 500;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+
+input[type="number"], input[type="text"], select {
+  appearance: none;
+  border: 1px solid var(--line-strong);
+  background: var(--bg);
+  border-radius: 7px;
+  padding: 8px 11px;
+  font: 500 0.95rem/1.4 var(--font-sans);
+  color: var(--ink);
+  min-width: 0;
+  transition: border-color 0.15s var(--ease);
+}
+
+input[type="number"] { font-family: var(--font-mono); font-weight: 400; font-variant-numeric: tabular-nums; }
+
+input:hover, select:hover { border-color: var(--ink-3); }
+input:focus, select:focus { border-color: var(--accent); outline: none; }
+
+select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%234a5a74' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 11px center;
+  padding-right: 30px;
+}
+
+.input-suffix {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 220px;
+}
+.input-suffix.narrow { max-width: 190px; }
+.input-suffix input { flex: 1; }
+.input-suffix span { color: var(--ink-3); font-size: 0.84rem; white-space: nowrap; }
+
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.row input[type="number"] { width: 96px; }
+.row .per { color: var(--ink-3); font-size: 0.84rem; }
+
+.custom-wrap { margin-top: 6px; }
+
+.err { color: var(--danger); font-size: 0.8rem; }
+
+.chips { display: flex; flex-wrap: wrap; gap: 7px; }
+
+.chip {
+  appearance: none;
+  border: 1px solid var(--line-strong);
+  background: transparent;
+  border-radius: 999px;
+  padding: 4px 12px;
+  font: 400 0.8rem/1.4 var(--font-mono);
+  color: var(--ink-2);
+  cursor: pointer;
+  transition: border-color 0.15s var(--ease), color 0.15s var(--ease),
+    background-color 0.15s var(--ease);
+}
+.chip:hover { border-color: var(--accent); color: var(--accent); }
+.chip.is-active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+/* ---------- results ---------- */
+
+.results { border-left: 1px solid var(--line); padding-left: 48px; min-height: 320px; }
+
+.placeholder { color: var(--ink-3); font-size: 0.9rem; padding-top: 8px; max-width: 40ch; }
+
+.headline { margin-bottom: 26px; }
+
+.headline .k {
+  font-size: 0.76rem;
+  font-weight: 500;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+
+.headline .big {
+  font: 700 clamp(2.1rem, 4.5vw, 3rem)/1.1 var(--font-mono);
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  margin-top: 6px;
+}
+
+.headline .meta { color: var(--ink-2); font-size: 0.86rem; margin-top: 8px; }
+.headline .meta b { color: var(--ink); font-weight: 600; }
+
+.mini { width: 100%; border-collapse: collapse; margin-bottom: 26px; }
+.mini caption {
+  text-align: left;
+  font-size: 0.76rem;
+  font-weight: 500;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+  padding-bottom: 8px;
+}
+.mini td, .mini th { padding: 7px 0; border-top: 1px solid var(--line); font-size: 0.86rem; }
+.mini td.num { text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 0.84rem; }
+.mini td.dim { color: var(--ink-3); }
+.mini tr.is-focus td { font-weight: 600; }
+
+.tier-hits { margin-bottom: 26px; }
+.tier-hits .k {
+  font-size: 0.76rem; font-weight: 500; letter-spacing: 0.05em;
+  text-transform: uppercase; color: var(--ink-2); margin-bottom: 9px;
+}
+.hit-list { display: flex; flex-wrap: wrap; gap: 7px; }
+.hit {
+  display: inline-flex; align-items: center; gap: 7px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  padding: 4px 12px;
+  font-size: 0.8rem;
+  font-weight: 500;
+}
+.hit .metal { margin-bottom: 0; }
+.none-note { color: var(--ink-2); font-size: 0.86rem; max-width: 44ch; }
+
+/* nines ladder */
+
+.ladder-k {
+  font-size: 0.76rem; font-weight: 500; letter-spacing: 0.05em;
+  text-transform: uppercase; color: var(--ink-2); margin-bottom: 10px;
+}
+
+.ladder { display: flex; gap: 0; overflow-x: auto; padding-bottom: 4px; }
+
+.stop {
+  flex: 1 0 auto;
+  min-width: 76px;
+  padding: 9px 12px 7px 0;
+  border-top: 2px solid var(--line-strong);
+  transition: border-color 0.2s var(--ease);
+}
+
+.stop .pct { display: block; font: 700 0.84rem/1.3 var(--font-mono); letter-spacing: -0.01em; }
+.stop .bud { display: block; font: 400 0.74rem/1.4 var(--font-mono); color: var(--ink-3); margin-top: 2px; }
+
+.stop.is-current { border-top-color: var(--accent); }
+.stop.is-current .pct { color: var(--accent); }
+.stop.is-current .bud { color: var(--accent); }
+
+/* ---------- tier table ---------- */
+
+.table-wrap { overflow-x: auto; }
+
+.tier-table { width: 100%; border-collapse: collapse; min-width: 1080px; }
+
+.tier-table th {
+  text-align: left;
+  font-size: 0.72rem;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+  padding: 0 14px 10px 0;
+  white-space: nowrap;
+}
+
+.tier-table th.num, .tier-table td.num { text-align: right; }
+
+.tier-table td {
+  border-top: 1px solid var(--line);
+  padding: 13px 14px 13px 0;
+  font-size: 0.86rem;
+  vertical-align: top;
+}
+
+.tier-table td.num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.84rem;
+  white-space: nowrap;
+}
+
+.cell-sub { display: block; color: var(--ink-3); font-size: 0.72rem; margin-top: 2px; }
+
+.t-name { min-width: 200px; }
+.t-name strong { display: block; font-weight: 600; letter-spacing: -0.01em; }
+.t-sum { display: block; color: var(--ink-2); font-size: 0.78rem; margin-top: 2px; max-width: 34ch; }
+
+.metal {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.7rem;
+  font-weight: 500;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+  margin-bottom: 5px;
+}
+.metal::before {
+  content: "";
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  background: var(--ink-3);
+}
+.metal.m-bronze::before { background: var(--bronze); }
+.metal.m-silver::before { background: var(--silver); }
+.metal.m-gold::before { background: var(--gold); }
+.metal.m-platinum::before { background: var(--platinum); }
+
+.t-win, .t-cont { color: var(--ink-2); }
+.t-cont { max-width: 26ch; }
+
+.ticket {
+  font: 700 0.78rem/1 var(--font-mono);
+  border: 1px solid var(--line-strong);
+  border-radius: 5px;
+  padding: 4px 7px;
+  display: inline-block;
+}
+
+.t-actions { white-space: nowrap; text-align: right; }
+.t-actions .link + .link { margin-left: 10px; }
+
+tr.is-editing td { background: var(--wash); }
+
+/* ---------- tier editor ---------- */
+
+.editor-row > td { background: var(--wash); padding: 20px 18px; border-top: 1px solid var(--line-strong); }
+
+.editor { display: flex; flex-direction: column; gap: 16px; }
+
+.ed-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px 20px;
+}
+
+.ed-grid .span2 { grid-column: span 2; }
+
+.editor .field > label { font-size: 0.72rem; }
+
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.8rem;
+  color: var(--ink-2);
+  margin-top: 2px;
+  cursor: pointer;
+}
+.check input { accent-color: var(--accent); width: 14px; height: 14px; }
+
+.ed-actions { display: flex; gap: 10px; }
+
+/* ---------- empty state ---------- */
+
+.empty {
+  border: 1px dashed var(--line-strong);
+  border-radius: 10px;
+  padding: 48px 24px;
+  text-align: center;
+  color: var(--ink-2);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.empty-title {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1.05rem;
+  color: var(--ink);
+}
+
+.empty-sub { font-size: 0.86rem; max-width: 52ch; }
+
+.empty-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: center;
+  margin-top: 10px;
+}
+
+/* ---------- status toast ---------- */
+
+.status {
+  position: fixed;
+  left: 24px;
+  bottom: 24px;
+  background: var(--ink);
+  color: var(--bg);
+  border-radius: 8px;
+  padding: 9px 16px;
+  font-size: 0.84rem;
+  font-weight: 500;
+  opacity: 0;
+  transform: translateY(6px);
+  pointer-events: none;
+  transition: opacity 0.2s var(--ease), transform 0.2s var(--ease);
+  max-width: min(420px, calc(100vw - 48px));
+}
+
+.status.show { opacity: 1; transform: translateY(0); }
+.status.error { background: var(--danger); color: var(--accent-ink); }
+
+/* ---------- responsive ---------- */
+
+@media (max-width: 960px) {
+  .masthead, main, footer { padding-left: 20px; padding-right: 20px; }
+
+  .conv-grid { grid-template-columns: 1fr; gap: 32px; }
+
+  .results {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+    padding-left: 0;
+    padding-top: 28px;
+    min-height: 0;
+  }
+
+  .ed-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 560px) {
+  .ed-grid { grid-template-columns: 1fr; }
+  .ed-grid .span2 { grid-column: auto; }
+  .masthead { align-items: flex-start; flex-direction: column; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0.01ms !important; }
+}
+</style>
+</head>
+<body>
+
+<header class="masthead">
+  <div class="brand">
+    <svg class="mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+      <rect width="32" height="32" rx="7" class="mark-bg"/>
+      <path d="M8 20a8 8 0 0 1 16 0" fill="none" class="mark-arc" stroke-width="2.6" stroke-linecap="round"/>
+      <circle cx="22.5" cy="13.5" r="2.2" class="mark-dot"/>
+    </svg>
+    <div>
+      <h1>Error-Budget Workbench</h1>
+      <p class="tagline">Availability targets, downtime budgets, service tiers</p>
+    </div>
+  </div>
+  <div class="masthead-actions">
+    <button type="button" class="btn" id="btn-export">Export JSON</button>
+    <button type="button" class="btn" id="btn-import">Import</button>
+    <input type="file" id="file-import" accept=".json,.xlsx,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+    <button type="button" class="btn" id="btn-reset">Clear</button>
+  </div>
+</header>
+
+<main>
+  <section class="converter" aria-labelledby="conv-title">
+    <div class="sec-head">
+      <div>
+        <h2 id="conv-title">Converter</h2>
+        <p class="sec-sub">Turn a nines target into a downtime budget, or price an affordable outage as an SLA.</p>
+      </div>
+      <div class="segmented" role="tablist" aria-label="Conversion direction" id="mode-tabs">
+        <button type="button" role="tab" id="tab-forward" aria-selected="true" aria-controls="pane-forward">Nines &rarr; budget</button>
+        <button type="button" role="tab" id="tab-reverse" aria-selected="false" aria-controls="pane-reverse" tabindex="-1">Budget &rarr; SLA</button>
+      </div>
+    </div>
+
+    <div class="conv-grid">
+      <div class="panes">
+        <form id="pane-forward" role="tabpanel" aria-labelledby="tab-forward" novalidate>
+          <div class="field">
+            <label for="f-availability">Availability target</label>
+            <div class="input-suffix">
+              <input id="f-availability" type="number" inputmode="decimal" min="0" max="100" step="any" value="99.9" autocomplete="off">
+              <span aria-hidden="true">%</span>
+            </div>
+            <p class="err" id="f-availability-err" hidden></p>
+          </div>
+          <div class="field">
+            <span class="lbl" id="f-nines-lbl">Common targets</span>
+            <div class="chips" id="f-nines" role="group" aria-labelledby="f-nines-lbl"></div>
+          </div>
+          <div class="field">
+            <label for="f-window">Service window</label>
+            <select id="f-window">
+              <option value="168" selected>24 &times; 365 (168 h/wk)</option>
+              <option value="60">Weekdays 07:00&ndash;19:00 (60 h/wk)</option>
+              <option value="40">Weekdays 09:00&ndash;17:00 (40 h/wk)</option>
+              <option value="custom">Custom&hellip;</option>
+            </select>
+            <div class="custom-wrap" id="f-window-custom-wrap" hidden>
+              <label class="sr-only" for="f-window-custom">Custom service hours per week</label>
+              <div class="input-suffix narrow">
+                <input id="f-window-custom" type="number" min="1" max="168" step="1" value="168">
+                <span aria-hidden="true">h / week</span>
+              </div>
+            </div>
+            <p class="err" id="f-window-err" hidden></p>
+          </div>
+        </form>
+
+        <form id="pane-reverse" role="tabpanel" aria-labelledby="tab-reverse" hidden novalidate>
+          <div class="field">
+            <label for="r-amount">Affordable downtime</label>
+            <div class="row">
+              <input id="r-amount" type="number" inputmode="decimal" min="0" step="any" value="4" autocomplete="off">
+              <select id="r-unit" aria-label="Downtime unit">
+                <option value="1">minutes</option>
+                <option value="60" selected>hours</option>
+                <option value="1440">days</option>
+              </select>
+              <span class="per" aria-hidden="true">per</span>
+              <select id="r-period" aria-label="Per period">
+                <option value="day">day</option>
+                <option value="week">week</option>
+                <option value="month" selected>month</option>
+                <option value="quarter">quarter</option>
+                <option value="year">year</option>
+              </select>
+            </div>
+            <p class="err" id="r-err" hidden></p>
+          </div>
+          <div class="field">
+            <label for="r-window">Service window</label>
+            <select id="r-window">
+              <option value="168" selected>24 &times; 365 (168 h/wk)</option>
+              <option value="60">Weekdays 07:00&ndash;19:00 (60 h/wk)</option>
+              <option value="40">Weekdays 09:00&ndash;17:00 (40 h/wk)</option>
+              <option value="custom">Custom&hellip;</option>
+            </select>
+            <div class="custom-wrap" id="r-window-custom-wrap" hidden>
+              <label class="sr-only" for="r-window-custom">Custom service hours per week</label>
+              <div class="input-suffix narrow">
+                <input id="r-window-custom" type="number" min="1" max="168" step="1" value="168">
+                <span aria-hidden="true">h / week</span>
+              </div>
+            </div>
+            <p class="err" id="r-window-err" hidden></p>
+          </div>
+        </form>
+      </div>
+
+      <div class="results" id="results" aria-live="polite"></div>
+    </div>
+  </section>
+
+  <section class="tiers" aria-labelledby="tiers-title">
+    <div class="sec-head">
+      <div>
+        <h2 id="tiers-title">Service tiers</h2>
+        <p class="sec-sub">Define your organisation's SLA classes by hand or import them from the Excel template. Everything lives in this tab's session only.</p>
+      </div>
+      <button type="button" class="btn btn-primary" id="btn-add-tier">Add tier</button>
+    </div>
+    <div class="table-wrap">
+      <table class="tier-table">
+        <caption class="sr-only">Configured SLA tiers</caption>
+        <thead>
+          <tr>
+            <th scope="col">Tier</th>
+            <th scope="col">Service window</th>
+            <th scope="col" class="num">Availability</th>
+            <th scope="col" class="num">Budget / month</th>
+            <th scope="col" class="num">RTO</th>
+            <th scope="col" class="num">RPO</th>
+            <th scope="col">Continuity</th>
+            <th scope="col">Ticket</th>
+            <th scope="col"><span class="sr-only">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody id="tier-body"></tbody>
+      </table>
+    </div>
+    <div class="empty" id="tier-empty" hidden>
+      <p class="empty-title">No tiers in this session yet</p>
+      <p class="empty-sub">Add each SLA class by hand, or download the Excel template,
+      fill in one row per tier, and upload it back. You can also import a JSON export
+      from a previous session.</p>
+      <div class="empty-actions">
+        <button type="button" class="btn btn-primary" id="btn-empty-add">Add a tier</button>
+        <button type="button" class="btn" id="btn-template">Download Excel template</button>
+        <button type="button" class="btn" id="btn-empty-upload">Upload Excel / JSON</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <p>Conventions: year = 365 days; month = year &divide; 12 (730 h); availability applies within the service window only.
+  Tier data stays in this browser tab (sessionStorage) and is cleared when the tab closes.</p>
+</footer>
+
+<p class="status" id="status" role="status" aria-live="polite"></p>
+
+<script>
+"use strict";
+(() => {
+  // src/core.ts
+  var WEEK_HOURS = 168;
+  var PERIODS = [
+    { id: "day", label: "Day", hours: 24 },
+    { id: "week", label: "Week", hours: 168 },
+    { id: "month", label: "Month", hours: 8760 / 12 },
+    { id: "quarter", label: "Quarter", hours: 8760 / 4 },
+    { id: "year", label: "Year", hours: 8760 }
+  ];
+  function periodById(id) {
+    const p = PERIODS.find((x) => x.id === id);
+    if (!p) throw new Error(`Unknown period: ${id}`);
+    return p;
+  }
+  var NINES_LADDER = [
+    90,
+    95,
+    99,
+    99.5,
+    99.9,
+    99.95,
+    99.99,
+    99.995,
+    99.999
+  ];
+  function clampWeeklyHours(h) {
+    if (!Number.isFinite(h)) return WEEK_HOURS;
+    return Math.min(WEEK_HOURS, Math.max(1, h));
+  }
+  function windowMinutes(periodHours, weeklyServiceHours) {
+    const weekly = clampWeeklyHours(weeklyServiceHours);
+    return periodHours * 60 * (weekly / WEEK_HOURS);
+  }
+  function errorBudgetMinutes(availabilityPct, periodHours, weeklyServiceHours) {
+    return windowMinutes(periodHours, weeklyServiceHours) * (1 - availabilityPct / 100);
+  }
+  function availabilityFromDowntime(downtimeMinutes, periodHours, weeklyServiceHours) {
+    const win = windowMinutes(periodHours, weeklyServiceHours);
+    if (win <= 0) return 0;
+    return (1 - downtimeMinutes / win) * 100;
+  }
+  function ninesOf(availabilityPct) {
+    if (availabilityPct >= 100) return Infinity;
+    if (availabilityPct <= 0) return 0;
+    return -Math.log10(1 - availabilityPct / 100);
+  }
+  function ladderStopBelow(availabilityPct) {
+    let best = null;
+    for (const stop of NINES_LADDER) {
+      if (stop <= availabilityPct + 1e-9) best = stop;
+    }
+    return best;
+  }
+  function formatDuration(minutes) {
+    if (!Number.isFinite(minutes) || minutes < 0) return "—";
+    const sec = minutes * 60;
+    if (sec === 0) return "0s";
+    if (sec < 1) return `${Math.max(1, Math.round(sec * 1e3))} ms`;
+    if (sec < 90) {
+      const v = sec < 10 ? sec.toFixed(1).replace(/\.0$/, "") : String(Math.round(sec));
+      return `${v}s`;
+    }
+    let total = Math.round(sec);
+    const d = Math.floor(total / 86400);
+    total -= d * 86400;
+    const h = Math.floor(total / 3600);
+    total -= h * 3600;
+    const m = Math.floor(total / 60);
+    const s = total - m * 60;
+    const parts = [
+      [d, "d"],
+      [h, "h"],
+      [m, "m"],
+      [s, "s"]
+    ];
+    const firstIdx = parts.findIndex(([v]) => v > 0);
+    const chosen = parts.slice(firstIdx, firstIdx + 2).filter(([v]) => v > 0);
+    if (chosen.length === 0) return "0s";
+    return chosen.map(([v, u]) => `${v}${u}`).join(" ");
+  }
+  function formatAvailability(pct) {
+    if (!Number.isFinite(pct)) return "—";
+    if (pct >= 100) return "100";
+    if (pct <= 0) return "0";
+    const s = pct.toFixed(4).replace(/0+$/, "").replace(/\.$/, "");
+    return s;
+  }
+  function formatNines(n) {
+    if (!Number.isFinite(n)) return "∞";
+    const s = n.toFixed(1).replace(/\.0$/, "");
+    return s;
+  }
+  function formatObjective(minutes, nullLabel) {
+    if (minutes === null) return nullLabel;
+    if (minutes === 0) return "Zero";
+    return formatDuration(minutes);
+  }
+  function serviceLabel(weeklyHours) {
+    const w = clampWeeklyHours(weeklyHours);
+    if (w === 168) return "24 × 365";
+    if (w === 60) return "07:00–19:00, Mon–Fri";
+    if (w === 40) return "09:00–17:00, Mon–Fri";
+    return `${w} h / week`;
+  }
+  var METALS = ["Bronze", "Silver", "Gold", "Platinum"];
+  var REPLICATIONS = ["None", "Async", "Sync", "Sync + mirror"];
+  var SECONDARY_SITES = ["None", "Cold", "Warm", "Hot"];
+  var TICKETS = ["P1", "P2", "P3", "P4"];
+  function uid() {
+    return `t-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  }
+  function matchingTiers(availabilityPct, weeklyServiceHours, tiers2) {
+    return tiers2.filter(
+      (t) => t.availability <= availabilityPct + 1e-9 && t.weeklyServiceHours <= clampWeeklyHours(weeklyServiceHours) + 1e-9
+    );
+  }
+  function serializeTiers(tiers2) {
+    return JSON.stringify({ version: 1, tiers: tiers2 }, null, 2);
+  }
+  function isRecord(v) {
+    return typeof v === "object" && v !== null && !Array.isArray(v);
+  }
+  function pickEnum(v, allowed, fallback) {
+    return typeof v === "string" && allowed.includes(v) ? v : fallback;
+  }
+  function pickMinutes(v) {
+    if (v === null) return null;
+    if (typeof v === "number" && Number.isFinite(v) && v >= 0) return v;
+    return null;
+  }
+  function normaliseHeader(header) {
+    const k = header.toLowerCase().replace(/[^a-z]/g, "");
+    if (k.startsWith("name") || k === "tier") return "name";
+    if (k.startsWith("metal")) return "metal";
+    if (k.startsWith("summary") || k.startsWith("description") || k.startsWith("definition")) return "summary";
+    if (k.includes("window") || k.includes("hours") || k.includes("hweek")) return "window";
+    if (k.includes("availability") || k === "sla" || k.includes("target")) return "availability";
+    if (k === "rto" || k.includes("recoverytime")) return "rto";
+    if (k === "rpo" || k.includes("recoverypoint")) return "rpo";
+    if (k.includes("drtest") || k.includes("test") || k.includes("continuity")) return "drtest";
+    if (k.includes("replication") || k === "repl") return "replication";
+    if (k.includes("standby") || k.includes("secondary") || k.includes("site") || k.includes("dc")) return "standby";
+    if (k.includes("ticket") || k.includes("priority")) return "ticket";
+    return null;
+  }
+  function parseObjectiveText(raw, kind) {
+    var _a;
+    const s = raw.trim().toLowerCase();
+    if (s === "" || s === "none" || s === "n/a" || s === "na" || s === "-" || s === "no commitment") {
+      return null;
+    }
+    if (kind === "rpo" && (s === "last backup" || s === "backup")) return null;
+    if (s === "0" || s === "zero" || s === "instant") return 0;
+    const m = s.match(/^(\d+(?:\.\d+)?)\s*(m|min|mins|minute|minutes|h|hr|hrs|hour|hours|d|day|days)?$/);
+    if (!m || m[1] === void 0) return void 0;
+    const unit = (_a = m[2]) != null ? _a : "min";
+    const factor = unit.startsWith("d") ? 1440 : unit.startsWith("h") ? 60 : 1;
+    return Number(m[1]) * factor;
+  }
+  function parseWindowText(raw) {
+    const s = raw.trim().toLowerCase();
+    if (s === "") return null;
+    const n = Number(s);
+    if (Number.isFinite(n) && s !== "") return n >= 1 && n <= 168 ? n : null;
+    if (/24\s*[x×\/]\s*(7|365)|always|full/.test(s)) return 168;
+    if (/extended|7\s*[-–]\s*7|07.*19/.test(s)) return 60;
+    if (/business|9\s*[-–]\s*5|09.*17/.test(s)) return 40;
+    return null;
+  }
+  function matchEnum(raw, allowed, fallback) {
+    const s = raw.trim().toLowerCase();
+    for (const a of allowed) if (a.toLowerCase() === s) return a;
+    return fallback;
+  }
+  function tierFromRecord(rec) {
+    var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m;
+    const name = ((_a = rec.name) != null ? _a : "").trim();
+    if (!name) return { error: "missing a name" };
+    const availability = Number(((_b = rec.availability) != null ? _b : "").replace("%", "").trim());
+    if (!Number.isFinite(availability) || availability <= 0 || availability >= 100) {
+      return { error: "availability must be above 0 and below 100" };
+    }
+    const windowRaw = ((_c = rec.window) != null ? _c : "").trim();
+    const weekly = windowRaw === "" ? WEEK_HOURS : parseWindowText(windowRaw);
+    if (weekly === null) return { error: `unrecognised service window "${windowRaw}"` };
+    const rtoMinutes = parseObjectiveText((_d = rec.rto) != null ? _d : "", "rto");
+    if (rtoMinutes === void 0) return { error: `unrecognised RTO "${(_e = rec.rto) != null ? _e : ""}"` };
+    const rpoMinutes = parseObjectiveText((_f = rec.rpo) != null ? _f : "", "rpo");
+    if (rpoMinutes === void 0) return { error: `unrecognised RPO "${(_g = rec.rpo) != null ? _g : ""}"` };
+    const replRaw = ((_h = rec.replication) != null ? _h : "").trim().toLowerCase();
+    const replication = replRaw.includes("mirror") ? "Sync + mirror" : replRaw.startsWith("async") ? "Async" : replRaw.startsWith("sync") ? "Sync" : "None";
+    const ticketRaw = ((_i = rec.ticket) != null ? _i : "").trim().toUpperCase();
+    const maxTicket = TICKETS.includes(ticketRaw) ? ticketRaw : "P3";
+    return {
+      tier: {
+        id: uid(),
+        name: name.slice(0, 60),
+        metal: matchEnum((_j = rec.metal) != null ? _j : "", METALS, "Bronze"),
+        summary: ((_k = rec.summary) != null ? _k : "").trim().slice(0, 160),
+        weeklyServiceHours: clampWeeklyHours(weekly),
+        availability,
+        rtoMinutes,
+        rpoMinutes,
+        drTest: ((_l = rec.drtest) != null ? _l : "").trim().slice(0, 60),
+        replication,
+        secondarySite: matchEnum((_m = rec.standby) != null ? _m : "", SECONDARY_SITES, "None"),
+        maxTicket
+      }
+    };
+  }
+  function parseTiers(json) {
+    let data;
+    try {
+      data = JSON.parse(json);
+    } catch {
+      return null;
+    }
+    const arr = isRecord(data) && Array.isArray(data.tiers) ? data.tiers : data;
+    if (!Array.isArray(arr)) return null;
+    const out = [];
+    for (const item of arr) {
+      if (!isRecord(item)) continue;
+      const name = typeof item.name === "string" ? item.name.trim() : "";
+      const availability = typeof item.availability === "number" && Number.isFinite(item.availability) && item.availability > 0 && item.availability < 100 ? item.availability : null;
+      if (!name || availability === null) continue;
+      out.push({
+        id: typeof item.id === "string" && item.id ? item.id : uid(),
+        name: name.slice(0, 60),
+        metal: pickEnum(item.metal, METALS, "Bronze"),
+        summary: typeof item.summary === "string" ? item.summary.slice(0, 160) : "",
+        weeklyServiceHours: clampWeeklyHours(
+          typeof item.weeklyServiceHours === "number" ? item.weeklyServiceHours : WEEK_HOURS
+        ),
+        availability,
+        rtoMinutes: pickMinutes(item.rtoMinutes),
+        rpoMinutes: pickMinutes(item.rpoMinutes),
+        drTest: typeof item.drTest === "string" ? item.drTest.slice(0, 60) : "",
+        replication: pickEnum(item.replication, REPLICATIONS, "None"),
+        secondarySite: pickEnum(item.secondarySite, SECONDARY_SITES, "None"),
+        maxTicket: pickEnum(item.maxTicket, TICKETS, "P3")
+      });
+    }
+    return out.length > 0 ? out : null;
+  }
+
+  // src/xlsx.ts
+  var EOCD_SIG = 101010256;
+  var CENTRAL_SIG = 33639248;
+  var LOCAL_SIG = 67324752;
+  function readCentralDirectory(buf) {
+    const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+    let eocd = -1;
+    for (let i = buf.length - 22; i >= 0 && i >= buf.length - 22 - 65535; i -= 1) {
+      if (dv.getUint32(i, true) === EOCD_SIG) {
+        eocd = i;
+        break;
+      }
+    }
+    if (eocd < 0) throw new Error("not a zip archive");
+    const count = dv.getUint16(eocd + 10, true);
+    let p = dv.getUint32(eocd + 16, true);
+    const entries = [];
+    const decoder = new TextDecoder();
+    for (let n = 0; n < count; n += 1) {
+      if (dv.getUint32(p, true) !== CENTRAL_SIG) throw new Error("corrupt central directory");
+      const method = dv.getUint16(p + 10, true);
+      const compressedSize = dv.getUint32(p + 20, true);
+      const nameLen = dv.getUint16(p + 28, true);
+      const extraLen = dv.getUint16(p + 30, true);
+      const commentLen = dv.getUint16(p + 32, true);
+      const headerOffset = dv.getUint32(p + 42, true);
+      const name = decoder.decode(buf.subarray(p + 46, p + 46 + nameLen));
+      entries.push({ name, method, compressedSize, headerOffset });
+      p += 46 + nameLen + extraLen + commentLen;
+    }
+    return entries;
+  }
+  async function extractEntry(buf, entry) {
+    const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+    if (dv.getUint32(entry.headerOffset, true) !== LOCAL_SIG) {
+      throw new Error("corrupt local header");
+    }
+    const nameLen = dv.getUint16(entry.headerOffset + 26, true);
+    const extraLen = dv.getUint16(entry.headerOffset + 28, true);
+    const start = entry.headerOffset + 30 + nameLen + extraLen;
+    const data = buf.subarray(start, start + entry.compressedSize);
+    if (entry.method === 0) return data;
+    if (entry.method === 8) {
+      const stream = new Blob([data.slice().buffer]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+      return new Uint8Array(await new Response(stream).arrayBuffer());
+    }
+    throw new Error(`unsupported compression method ${entry.method}`);
+  }
+  var ENTITIES = {
+    "&amp;": "&",
+    "&lt;": "<",
+    "&gt;": ">",
+    "&quot;": '"',
+    "&apos;": "'"
+  };
+  function unescapeXml(s) {
+    return s.replace(/&#x([0-9a-fA-F]+);/g, (_, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d))).replace(/&(?:amp|lt|gt|quot|apos);/g, (m) => {
+      var _a;
+      return (_a = ENTITIES[m]) != null ? _a : m;
+    });
+  }
+  function textRuns(fragment) {
+    var _a;
+    let out = "";
+    const re = /<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g;
+    let m;
+    while ((m = re.exec(fragment)) !== null) out += unescapeXml((_a = m[1]) != null ? _a : "");
+    return out;
+  }
+  function parseSharedStrings(xml) {
+    var _a;
+    const out = [];
+    const re = /<si>([\s\S]*?)<\/si>/g;
+    let m;
+    while ((m = re.exec(xml)) !== null) out.push(textRuns((_a = m[1]) != null ? _a : ""));
+    return out;
+  }
+  function colIndex(ref) {
+    let idx = 0;
+    for (const ch of ref) {
+      const c = ch.charCodeAt(0);
+      if (c < 65 || c > 90) break;
+      idx = idx * 26 + (c - 64);
+    }
+    return idx - 1;
+  }
+  function parseSheetRows(xml, shared) {
+    var _a, _b, _c, _d, _e;
+    const rows = /* @__PURE__ */ new Map();
+    const cellRe = /<c\s([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g;
+    let m;
+    while ((m = cellRe.exec(xml)) !== null) {
+      const attrs = (_a = m[1]) != null ? _a : "";
+      const body = (_b = m[2]) != null ? _b : "";
+      const refMatch = attrs.match(/r="([A-Z]+)(\d+)"/);
+      if (!refMatch || refMatch[1] === void 0 || refMatch[2] === void 0) continue;
+      const col = colIndex(refMatch[1]);
+      const rowNum = Number(refMatch[2]);
+      const type = (_d = (_c = attrs.match(/t="([^"]+)"/)) == null ? void 0 : _c[1]) != null ? _d : "n";
+      let value = "";
+      if (type === "inlineStr") {
+        value = textRuns(body);
+      } else {
+        const v = body.match(/<v(?:\s[^>]*)?>([\s\S]*?)<\/v>/);
+        const rawV = (v == null ? void 0 : v[1]) !== void 0 ? unescapeXml(v[1]) : "";
+        value = type === "s" ? (_e = shared[Number(rawV)]) != null ? _e : "" : rawV;
+      }
+      if (value === "") continue;
+      let row = rows.get(rowNum);
+      if (!row) {
+        row = /* @__PURE__ */ new Map();
+        rows.set(rowNum, row);
+      }
+      row.set(col, value.trim());
+    }
+    return [...rows.entries()].sort((a, b) => a[0] - b[0]).map(([, cells]) => {
+      const width = Math.max(...cells.keys()) + 1;
+      const dense = new Array(width).fill("");
+      for (const [c, v] of cells) dense[c] = v;
+      return dense;
+    });
+  }
+  async function parseXlsxTiers(buffer) {
+    var _a, _b, _c;
+    const buf = new Uint8Array(buffer);
+    const entries = readCentralDirectory(buf);
+    const byName = new Map(entries.map((e) => [e.name, e]));
+    const sheetEntry = (_a = byName.get("xl/worksheets/sheet1.xml")) != null ? _a : entries.filter((e) => /^xl\/worksheets\/sheet\d+\.xml$/.test(e.name)).sort((a, b) => a.name.localeCompare(b.name))[0];
+    if (!sheetEntry) throw new Error("no worksheet found");
+    const decoder = new TextDecoder();
+    const sharedEntry = byName.get("xl/sharedStrings.xml");
+    const shared = sharedEntry ? parseSharedStrings(decoder.decode(await extractEntry(buf, sharedEntry))) : [];
+    const rows = parseSheetRows(decoder.decode(await extractEntry(buf, sheetEntry)), shared);
+    const headerIdx = rows.findIndex((r) => r.filter((c) => c !== "").length >= 2);
+    if (headerIdx < 0) return { tiers: [], skipped: [] };
+    const headerRow = (_b = rows[headerIdx]) != null ? _b : [];
+    const columns = headerRow.map((h) => normaliseHeader(h));
+    if (!columns.includes("name") || !columns.includes("availability")) {
+      throw new Error("header row must include Name and Availability columns");
+    }
+    const tiers2 = [];
+    const skipped = [];
+    for (let i = headerIdx + 1; i < rows.length; i += 1) {
+      const row = (_c = rows[i]) != null ? _c : [];
+      if (row.every((c) => c === "")) continue;
+      const rec = {};
+      columns.forEach((key, c) => {
+        if (key && row[c] !== void 0 && row[c] !== "") rec[key] = row[c];
+      });
+      if (Object.keys(rec).length < 2) continue;
+      const { tier, error } = tierFromRecord(rec);
+      if (tier) tiers2.push(tier);
+      else skipped.push(`row ${i + 1}: ${error != null ? error : "invalid"}`);
+    }
+    return { tiers: tiers2, skipped };
+  }
+
+  // src/app.ts
+  var STORAGE_KEY = "slacalc.v1.tiers";
+  var NINES_PRESETS = [99, 99.5, 99.9, 99.95, 99.99, 99.999];
+  var MONTH_HOURS = periodById("month").hours;
+  function $(sel) {
+    const el2 = document.querySelector(sel);
+    if (!el2) throw new Error(`Missing element: ${sel}`);
+    return el2;
+  }
+  var el = {
+    tabForward: $("#tab-forward"),
+    tabReverse: $("#tab-reverse"),
+    paneForward: $("#pane-forward"),
+    paneReverse: $("#pane-reverse"),
+    fAvailability: $("#f-availability"),
+    fAvailabilityErr: $("#f-availability-err"),
+    fNines: $("#f-nines"),
+    fWindow: $("#f-window"),
+    fWindowCustomWrap: $("#f-window-custom-wrap"),
+    fWindowCustom: $("#f-window-custom"),
+    fWindowErr: $("#f-window-err"),
+    rAmount: $("#r-amount"),
+    rUnit: $("#r-unit"),
+    rPeriod: $("#r-period"),
+    rErr: $("#r-err"),
+    rWindow: $("#r-window"),
+    rWindowCustomWrap: $("#r-window-custom-wrap"),
+    rWindowCustom: $("#r-window-custom"),
+    rWindowErr: $("#r-window-err"),
+    results: $("#results"),
+    tierBody: $("#tier-body"),
+    tierEmpty: $("#tier-empty"),
+    tableWrap: $(".table-wrap"),
+    btnAddTier: $("#btn-add-tier"),
+    btnEmptyAdd: $("#btn-empty-add"),
+    btnEmptyUpload: $("#btn-empty-upload"),
+    btnTemplate: $("#btn-template"),
+    btnExport: $("#btn-export"),
+    btnImport: $("#btn-import"),
+    fileImport: $("#file-import"),
+    btnReset: $("#btn-reset"),
+    status: $("#status"),
+    converter: $(".converter")
+  };
+  var mode = "forward";
+  var tiers = loadTiers();
+  var editingId = null;
+  var addingNew = false;
+  var armedDeleteId = null;
+  var disarmTimer = 0;
+  var resetArmed = false;
+  var resetTimer = 0;
+  var statusTimer = 0;
+  var ESC_MAP = {
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  };
+  function esc(s) {
+    return s.replace(/[&<>"']/g, (c) => {
+      var _a;
+      return (_a = ESC_MAP[c]) != null ? _a : c;
+    });
+  }
+  function status(msg, isError = false) {
+    el.status.textContent = msg;
+    el.status.classList.toggle("error", isError);
+    el.status.classList.add("show");
+    window.clearTimeout(statusTimer);
+    statusTimer = window.setTimeout(() => el.status.classList.remove("show"), 3200);
+  }
+  function loadTiers() {
+    try {
+      const raw = sessionStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = parseTiers(raw);
+        if (parsed) return parsed;
+      }
+    } catch {
+    }
+    return [];
+  }
+  function saveTiers() {
+    try {
+      sessionStorage.setItem(STORAGE_KEY, serializeTiers(tiers));
+    } catch {
+      status("Storage unavailable: changes will not survive a reload", true);
+    }
+  }
+  function readWeekly(refs) {
+    refs.err.hidden = true;
+    if (refs.select.value !== "custom") return Number(refs.select.value);
+    const raw = refs.custom.value.trim();
+    const n = Number(raw);
+    if (raw === "" || !Number.isFinite(n) || n < 1 || n > 168) {
+      refs.err.textContent = "Enter between 1 and 168 hours per week.";
+      refs.err.hidden = false;
+      return null;
+    }
+    return n;
+  }
+  var fWindowRefs = {
+    select: el.fWindow,
+    customWrap: el.fWindowCustomWrap,
+    custom: el.fWindowCustom,
+    err: el.fWindowErr
+  };
+  var rWindowRefs = {
+    select: el.rWindow,
+    customWrap: el.rWindowCustomWrap,
+    custom: el.rWindowCustom,
+    err: el.rWindowErr
+  };
+  function ladderHtml(weekly, currentStop) {
+    const stops = NINES_LADDER.map((stop) => {
+      const budget = formatDuration(errorBudgetMinutes(stop, MONTH_HOURS, weekly));
+      const cls = currentStop !== null && Math.abs(stop - currentStop) < 1e-9 ? " is-current" : "";
+      return `<div class="stop${cls}"><span class="pct">${stop}%</span><span class="bud">${budget}</span></div>`;
+    }).join("");
+    return `<p class="ladder-k">Nines ladder &middot; budget per month at this window</p><div class="ladder">${stops}</div>`;
+  }
+  function periodTableHtml(caption, rows) {
+    const body = rows.map(
+      (r) => `<tr${r.focus ? ' class="is-focus"' : ""}><td>${r.label}</td><td class="num dim">${r.win}</td><td class="num">${r.value}</td></tr>`
+    ).join("");
+    return `<table class="mini"><caption>${caption}</caption><tbody>${body}</tbody></table>`;
+  }
+  function renderForward() {
+    const raw = el.fAvailability.value.trim();
+    const pct = Number(raw);
+    const valid = raw !== "" && Number.isFinite(pct) && pct > 0 && pct < 100;
+    el.fAvailabilityErr.hidden = valid || raw === "";
+    if (!el.fAvailabilityErr.hidden) {
+      el.fAvailabilityErr.textContent = "Enter a percentage above 0 and below 100.";
+    }
+    const weekly = readWeekly(fWindowRefs);
+    el.fNines.querySelectorAll(".chip").forEach((chip) => {
+      chip.classList.toggle("is-active", valid && Number(chip.dataset.pct) === pct);
+    });
+    if (!valid || weekly === null) {
+      el.results.innerHTML = '<p class="placeholder">Enter an availability target to see the downtime it budgets.</p>';
+      return;
+    }
+    const budgetMonth = errorBudgetMinutes(pct, MONTH_HOURS, weekly);
+    const rows = PERIODS.map((p) => ({
+      label: p.label,
+      win: `${formatDuration(windowMinutes(p.hours, weekly))} window`,
+      value: formatDuration(errorBudgetMinutes(pct, p.hours, weekly)),
+      focus: p.id === "month"
+    }));
+    el.results.innerHTML = `
+    <div class="headline">
+      <p class="k">Error budget per month</p>
+      <p class="big">${formatDuration(budgetMonth)}</p>
+      <p class="meta"><b>${formatAvailability(pct)}%</b> availability &middot;
+        ${formatNines(ninesOf(pct))} nines &middot; ${serviceLabel(weekly)} window</p>
+    </div>
+    ${periodTableHtml("Budget by period", rows)}
+    ${ladderHtml(weekly, ladderStopBelow(pct))}`;
+  }
+  function renderReverse() {
+    const raw = el.rAmount.value.trim();
+    const amount = Number(raw);
+    const unitFactor = Number(el.rUnit.value);
+    const period = periodById(el.rPeriod.value);
+    const weekly = readWeekly(rWindowRefs);
+    el.rErr.hidden = true;
+    const amountValid = raw !== "" && Number.isFinite(amount) && amount >= 0;
+    if (!amountValid && raw !== "") {
+      el.rErr.textContent = "Enter zero or a positive amount of downtime.";
+      el.rErr.hidden = false;
+    }
+    if (!amountValid || weekly === null) {
+      el.results.innerHTML = '<p class="placeholder">Describe the downtime the business can absorb to see the SLA it implies.</p>';
+      return;
+    }
+    const downtime = amount * unitFactor;
+    const win = windowMinutes(period.hours, weekly);
+    if (downtime > win) {
+      el.rErr.textContent = `That exceeds the ${formatDuration(win)} service window in a ${period.label.toLowerCase()}.`;
+      el.rErr.hidden = false;
+      el.results.innerHTML = '<p class="placeholder">The tolerated downtime is longer than the service window itself.</p>';
+      return;
+    }
+    const pct = availabilityFromDowntime(downtime, period.hours, weekly);
+    const fraction = win > 0 ? downtime / win : 0;
+    const rows = PERIODS.map((p) => ({
+      label: p.label,
+      win: `${formatDuration(windowMinutes(p.hours, weekly))} window`,
+      value: formatDuration(windowMinutes(p.hours, weekly) * fraction),
+      focus: p.id === period.id
+    }));
+    const hits = matchingTiers(pct, weekly, tiers);
+    const hitsHtml = hits.length > 0 ? `<div class="hit-list">${hits.map(
+      (t) => `<span class="hit"><span class="metal m-${t.metal.toLowerCase()}">${t.metal}</span>${esc(t.name)}</span>`
+    ).join("")}</div>` : tiers.length === 0 ? `<p class="none-note">No tiers defined yet. Add your organisation's SLA classes in the table below, by hand or from the Excel template.</p>` : `<p class="none-note">No configured tier commits at or below this availability within this window.</p>`;
+    el.results.innerHTML = `
+    <div class="headline">
+      <p class="k">Implied availability</p>
+      <p class="big">${formatAvailability(pct)}%</p>
+      <p class="meta"><b>${formatNines(ninesOf(pct))}</b> nines &middot;
+        ${formatDuration(downtime)} per ${period.label.toLowerCase()} &middot;
+        ${serviceLabel(weekly)} window</p>
+    </div>
+    <div class="tier-hits">
+      <p class="k">Supportable tiers</p>
+      ${hitsHtml}
+    </div>
+    ${periodTableHtml("Same tolerance across periods", rows)}
+    ${ladderHtml(weekly, ladderStopBelow(pct))}`;
+  }
+  function renderResults() {
+    if (mode === "forward") renderForward();
+    else renderReverse();
+  }
+  function renderModeUI() {
+    const fwd = mode === "forward";
+    el.tabForward.setAttribute("aria-selected", String(fwd));
+    el.tabReverse.setAttribute("aria-selected", String(!fwd));
+    el.tabForward.tabIndex = fwd ? 0 : -1;
+    el.tabReverse.tabIndex = fwd ? -1 : 0;
+    el.paneForward.hidden = !fwd;
+    el.paneReverse.hidden = fwd;
+    renderResults();
+  }
+  var REPL_LABEL = {
+    None: "No replication",
+    Async: "Async replication",
+    Sync: "Sync replication",
+    "Sync + mirror": "Sync + mirror"
+  };
+  var SITE_LABEL = {
+    None: "No standby",
+    Cold: "Cold standby",
+    Warm: "Warm standby",
+    Hot: "Hot standby"
+  };
+  function tierRowHtml(t) {
+    const armed = armedDeleteId === t.id;
+    const continuity = [
+      t.drTest ? `${esc(t.drTest)} DR test` : "No DR test",
+      REPL_LABEL[t.replication],
+      SITE_LABEL[t.secondarySite]
+    ].join(" &middot; ");
+    return `<tr data-id="${t.id}">
+    <td class="t-name">
+      <span class="metal m-${t.metal.toLowerCase()}">${t.metal}</span>
+      <strong>${esc(t.name)}</strong>
+      ${t.summary ? `<span class="t-sum">${esc(t.summary)}</span>` : ""}
+    </td>
+    <td class="t-win">${serviceLabel(t.weeklyServiceHours)}</td>
+    <td class="num">${formatAvailability(t.availability)}%
+      <span class="cell-sub">${formatNines(ninesOf(t.availability))} nines</span></td>
+    <td class="num">${formatDuration(errorBudgetMinutes(t.availability, MONTH_HOURS, t.weeklyServiceHours))}</td>
+    <td class="num">${formatObjective(t.rtoMinutes, "None")}</td>
+    <td class="num">${formatObjective(t.rpoMinutes, "Last backup")}</td>
+    <td class="t-cont">${continuity}</td>
+    <td><span class="ticket">${t.maxTicket}</span></td>
+    <td class="t-actions">
+      <button type="button" class="link" data-act="use" data-id="${t.id}">Use</button>
+      <button type="button" class="link" data-act="edit" data-id="${t.id}">Edit</button>
+      <button type="button" class="link danger${armed ? " armed" : ""}" data-act="delete" data-id="${t.id}">${armed ? "Confirm" : "Delete"}</button>
+    </td>
+  </tr>`;
+  }
+  function objectiveEditorState(minutes) {
+    if (minutes === null || minutes === 0) return { value: String(minutes != null ? minutes : ""), unit: "60" };
+    if (minutes % 1440 === 0) return { value: String(minutes / 1440), unit: "1440" };
+    if (minutes % 60 === 0) return { value: String(minutes / 60), unit: "60" };
+    return { value: String(minutes), unit: "1" };
+  }
+  function optionsHtml(values, selected) {
+    return values.map((v) => `<option value="${esc(v)}"${v === selected ? " selected" : ""}>${esc(v)}</option>`).join("");
+  }
+  function editorRowHtml(t, isNew) {
+    const std = [168, 60, 40].includes(t.weeklyServiceHours);
+    const rto = objectiveEditorState(t.rtoMinutes);
+    const rpo = objectiveEditorState(t.rpoMinutes);
+    return `<tr class="editor-row"><td colspan="9">
+  <form id="tier-editor" class="editor" data-new="${isNew ? "1" : ""}" data-id="${t.id}" novalidate>
+    <div class="ed-grid">
+      <div class="field">
+        <label for="ed-name">Name</label>
+        <input id="ed-name" type="text" maxlength="60" value="${esc(t.name)}" required>
+      </div>
+      <div class="field">
+        <label for="ed-metal">Metal</label>
+        <select id="ed-metal">${optionsHtml(METALS, t.metal)}</select>
+      </div>
+      <div class="field span2">
+        <label for="ed-summary">Summary</label>
+        <input id="ed-summary" type="text" maxlength="160" value="${esc(t.summary)}">
+      </div>
+      <div class="field">
+        <label for="ed-window">Service window</label>
+        <select id="ed-window">
+          <option value="168"${t.weeklyServiceHours === 168 ? " selected" : ""}>24 &times; 365</option>
+          <option value="60"${t.weeklyServiceHours === 60 ? " selected" : ""}>Weekdays 07:00&ndash;19:00</option>
+          <option value="40"${t.weeklyServiceHours === 40 ? " selected" : ""}>Weekdays 09:00&ndash;17:00</option>
+          <option value="custom"${std ? "" : " selected"}>Custom&hellip;</option>
+        </select>
+      </div>
+      <div class="field" id="ed-window-custom-wrap"${std ? " hidden" : ""}>
+        <label for="ed-window-custom">Hours / week</label>
+        <input id="ed-window-custom" type="number" min="1" max="168" step="any" value="${t.weeklyServiceHours}">
+      </div>
+      <div class="field">
+        <label for="ed-availability">Availability %</label>
+        <input id="ed-availability" type="number" min="0" max="100" step="any" value="${t.availability}">
+      </div>
+      <div class="field">
+        <label for="ed-ticket">Highest ticket</label>
+        <select id="ed-ticket">${optionsHtml(TICKETS, t.maxTicket)}</select>
+      </div>
+      <div class="field">
+        <label for="ed-rto">RTO</label>
+        <div class="row">
+          <input id="ed-rto" type="number" min="0" step="any" value="${rto.value}"${t.rtoMinutes === null ? " disabled" : ""}>
+          <select id="ed-rto-unit" aria-label="RTO unit"${t.rtoMinutes === null ? " disabled" : ""}>
+            <option value="1"${rto.unit === "1" ? " selected" : ""}>min</option>
+            <option value="60"${rto.unit === "60" ? " selected" : ""}>hours</option>
+            <option value="1440"${rto.unit === "1440" ? " selected" : ""}>days</option>
+          </select>
+        </div>
+        <label class="check"><input type="checkbox" id="ed-rto-none"${t.rtoMinutes === null ? " checked" : ""}> No commitment</label>
+      </div>
+      <div class="field">
+        <label for="ed-rpo">RPO</label>
+        <div class="row">
+          <input id="ed-rpo" type="number" min="0" step="any" value="${rpo.value}"${t.rpoMinutes === null ? " disabled" : ""}>
+          <select id="ed-rpo-unit" aria-label="RPO unit"${t.rpoMinutes === null ? " disabled" : ""}>
+            <option value="1"${rpo.unit === "1" ? " selected" : ""}>min</option>
+            <option value="60"${rpo.unit === "60" ? " selected" : ""}>hours</option>
+            <option value="1440"${rpo.unit === "1440" ? " selected" : ""}>days</option>
+          </select>
+        </div>
+        <label class="check"><input type="checkbox" id="ed-rpo-none"${t.rpoMinutes === null ? " checked" : ""}> Last backup</label>
+      </div>
+      <div class="field">
+        <label for="ed-drtest">DR test cadence</label>
+        <input id="ed-drtest" type="text" maxlength="60" value="${esc(t.drTest)}" placeholder="e.g. Annual">
+      </div>
+      <div class="field">
+        <label for="ed-repl">Replication</label>
+        <select id="ed-repl">${optionsHtml(REPLICATIONS, t.replication)}</select>
+      </div>
+      <div class="field">
+        <label for="ed-site">Standby site</label>
+        <select id="ed-site">${optionsHtml(SECONDARY_SITES, t.secondarySite)}</select>
+      </div>
+    </div>
+    <p class="err" id="ed-err" hidden></p>
+    <div class="ed-actions">
+      <button type="submit" class="btn btn-primary">Save tier</button>
+      <button type="button" class="btn" data-act="cancel">Cancel</button>
+    </div>
+  </form>
+  </td></tr>`;
+  }
+  function blankTier() {
+    return {
+      id: uid(),
+      name: "",
+      metal: "Silver",
+      summary: "",
+      weeklyServiceHours: 168,
+      availability: 99.5,
+      rtoMinutes: 8 * 60,
+      rpoMinutes: 60,
+      drTest: "Annual",
+      replication: "Async",
+      secondarySite: "Warm",
+      maxTicket: "P2"
+    };
+  }
+  function renderTiers() {
+    const parts = [];
+    for (const t of tiers) {
+      if (editingId === t.id) parts.push(editorRowHtml(t, false));
+      else parts.push(tierRowHtml(t));
+    }
+    if (addingNew) parts.push(editorRowHtml(blankTier(), true));
+    el.tierBody.innerHTML = parts.join("");
+    const empty = tiers.length === 0 && !addingNew;
+    el.tableWrap.hidden = empty;
+    el.tierEmpty.hidden = !empty;
+    if (editingId !== null || addingNew) {
+      const name = document.querySelector("#ed-name");
+      name == null ? void 0 : name.focus();
+    }
+    if (mode === "reverse") renderResults();
+  }
+  function disarmDelete() {
+    if (armedDeleteId !== null) {
+      armedDeleteId = null;
+      renderTiers();
+    }
+  }
+  function handleUse(t) {
+    mode = "forward";
+    el.fAvailability.value = String(t.availability);
+    if ([168, 60, 40].includes(t.weeklyServiceHours)) {
+      el.fWindow.value = String(t.weeklyServiceHours);
+      el.fWindowCustomWrap.hidden = true;
+    } else {
+      el.fWindow.value = "custom";
+      el.fWindowCustom.value = String(t.weeklyServiceHours);
+      el.fWindowCustomWrap.hidden = false;
+    }
+    renderModeUI();
+    el.converter.scrollIntoView({ behavior: "smooth", block: "start" });
+    status(`Loaded "${t.name}" into the converter`);
+  }
+  function handleDelete(id) {
+    if (armedDeleteId === id) {
+      const t = tiers.find((x) => x.id === id);
+      tiers = tiers.filter((x) => x.id !== id);
+      armedDeleteId = null;
+      window.clearTimeout(disarmTimer);
+      saveTiers();
+      renderTiers();
+      status(t ? `Deleted "${t.name}" from this session` : "Tier deleted");
+    } else {
+      armedDeleteId = id;
+      renderTiers();
+      window.clearTimeout(disarmTimer);
+      disarmTimer = window.setTimeout(disarmDelete, 3500);
+    }
+  }
+  function readEditor(form) {
+    const get = (sel) => {
+      const found = form.querySelector(sel);
+      if (!found) throw new Error(`Missing editor field: ${sel}`);
+      return found;
+    };
+    const name = get("#ed-name").value.trim();
+    if (!name) return { tier: null, error: "Give the tier a name." };
+    const availability = Number(get("#ed-availability").value);
+    if (!Number.isFinite(availability) || availability <= 0 || availability >= 100) {
+      return { tier: null, error: "Availability must be above 0 and below 100 percent." };
+    }
+    const windowSel = get("#ed-window").value;
+    let weekly;
+    if (windowSel === "custom") {
+      weekly = Number(get("#ed-window-custom").value);
+      if (!Number.isFinite(weekly) || weekly < 1 || weekly > 168) {
+        return { tier: null, error: "Custom service window must be 1 to 168 hours per week." };
+      }
+    } else {
+      weekly = Number(windowSel);
+    }
+    const readObjective = (inputSel, unitSel, noneSel) => {
+      if (get(noneSel).checked) return null;
+      const v = Number(get(inputSel).value);
+      const u = Number(get(unitSel).value);
+      if (!Number.isFinite(v) || v < 0) return void 0;
+      return v * u;
+    };
+    const rtoMinutes = readObjective("#ed-rto", "#ed-rto-unit", "#ed-rto-none");
+    if (rtoMinutes === void 0) return { tier: null, error: "RTO must be zero or positive." };
+    const rpoMinutes = readObjective("#ed-rpo", "#ed-rpo-unit", "#ed-rpo-none");
+    if (rpoMinutes === void 0) return { tier: null, error: "RPO must be zero or positive." };
+    const tier = {
+      id: form.dataset.id || uid(),
+      name: name.slice(0, 60),
+      metal: get("#ed-metal").value,
+      summary: get("#ed-summary").value.trim().slice(0, 160),
+      weeklyServiceHours: clampWeeklyHours(weekly),
+      availability,
+      rtoMinutes,
+      rpoMinutes,
+      drTest: get("#ed-drtest").value.trim().slice(0, 60),
+      replication: get("#ed-repl").value,
+      secondarySite: get("#ed-site").value,
+      maxTicket: get("#ed-ticket").value
+    };
+    return { tier, error: null };
+  }
+  function handleEditorSubmit(form) {
+    const { tier, error } = readEditor(form);
+    const errEl = form.querySelector("#ed-err");
+    if (!tier) {
+      if (errEl) {
+        errEl.textContent = error != null ? error : "Check the highlighted fields.";
+        errEl.hidden = false;
+      }
+      return;
+    }
+    if (form.dataset.new === "1") {
+      tiers.push(tier);
+      addingNew = false;
+    } else {
+      tiers = tiers.map((t) => t.id === tier.id ? tier : t);
+      editingId = null;
+    }
+    saveTiers();
+    renderTiers();
+    renderResults();
+    status(`Saved "${tier.name}" to this session`);
+  }
+  function exportTiers() {
+    const blob = new Blob([serializeTiers(tiers)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "sla-tiers.json";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    status(`Exported ${tiers.length} tier${tiers.length === 1 ? "" : "s"}`);
+  }
+  function applyImported(imported, skipped) {
+    tiers = imported;
+    editingId = null;
+    addingNew = false;
+    saveTiers();
+    renderTiers();
+    renderResults();
+    const base = `Imported ${imported.length} tier${imported.length === 1 ? "" : "s"}`;
+    status(skipped > 0 ? `${base} (${skipped} row${skipped === 1 ? "" : "s"} skipped)` : base);
+  }
+  async function importFile(file) {
+    var _a;
+    try {
+      const buffer = await file.arrayBuffer();
+      const head = new Uint8Array(buffer.slice(0, 2));
+      const isZip = head[0] === 80 && head[1] === 75;
+      if (isZip) {
+        const result = await parseXlsxTiers(buffer);
+        if (result.tiers.length === 0) {
+          status(
+            result.skipped.length > 0 ? `Import failed: ${(_a = result.skipped[0]) != null ? _a : "no usable rows"}` : "Import failed: the Tiers sheet has no data rows",
+            true
+          );
+          return;
+        }
+        applyImported(result.tiers, result.skipped.length);
+        return;
+      }
+      const parsed = parseTiers(new TextDecoder().decode(buffer));
+      if (!parsed) {
+        status("Import failed: expected the Excel template or exported JSON", true);
+        return;
+      }
+      applyImported(parsed, 0);
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : "could not read the file";
+      status(`Import failed: ${detail}`, true);
+    }
+  }
+  function downloadTemplate() {
+    const bytes = Uint8Array.from(atob("UEsDBBQAAAAIADpn/1xGx01IlQAAAM0AAAAQAAAAZG9jUHJvcHMvYXBwLnhtbE3PTQvCMAwG4L9SdreZih6kDkQ9ip68zy51hbYpbYT67+0EP255ecgboi6JIia2mEXxLuRtMzLHDUDWI/o+y8qhiqHke64x3YGMsRoPpB8eA8OibdeAhTEMOMzit7Dp1C5GZ3XPlkJ3sjpRJsPiWDQ6sScfq9wcChDneiU+ixNLOZcrBf+LU8sVU57mym/8ZAW/B7oXUEsDBBQAAAAIADpn/1wZz83H7wAAACsCAAARAAAAZG9jUHJvcHMvY29yZS54bWzNksFqwzAMhl9l+J4oTmgLJvWlY6cNBits7GZstTWLE2NrJH37OV6bMrYH2NHS70+fQK32Qg8Bn8PgMZDFeDe5ro9C+y07EXkBEPUJnYplSvSpeRiCU5Se4Qhe6Q91RKirag0OSRlFCmZg4Rcik63RQgdUNIQL3ugF7z9Dl2FGA3bosKcIvOTA5DzRn6euhRtghhEGF78LaBZirv6JzR1gl+QU7ZIax7Ecm5xLO3B4e3p8yesWto+keo3pV7SCzh637Dr5tdnd7x+YrKt6XVSbouF7zsVqI1b1++z6w+8m7AZjD/YfG18FZQu/7kJ+AVBLAwQUAAAACAA6Z/9cmVycIxAGAACcJwAAEwAAAHhsL3RoZW1lL3RoZW1lMS54bWztWltz2jgUfu+v0Hhn9m0LxjaBtrQTc2l227SZhO1OH4URWI1seWSRhH+/RzYQy5YN7ZJNups8BCzp+85FR+foOHnz7i5i6IaIlPJ4YNkv29a7ty/e4FcyJBFBMBmnr/DACqVMXrVaaQDDOH3JExLD3IKLCEt4FMvWXOBbGi8j1uq0291WhGlsoRhHZGB9XixoQNBUUVpvXyC05R8z+BXLVI1lowETV0EmuYi08vlsxfza3j5lz+k6HTKBbjAbWCB/zm+n5E5aiOFUwsTAamc/VmvH0dJIgILJfZQFukn2o9MVCDINOzqdWM52fPbE7Z+Mytp0NG0a4OPxeDi2y9KLcBwE4FG7nsKd9Gy/pEEJtKNp0GTY9tqukaaqjVNP0/d93+ubaJwKjVtP02t33dOOicat0HgNvvFPh8Ouicar0HTraSYn/a5rpOkWaEJG4+t6EhW15UDTIABYcHbWzNIDll4p+nWUGtkdu91BXPBY7jmJEf7GxQTWadIZljRGcp2QBQ4AN8TRTFB8r0G2iuDCktJckNbPKbVQGgiayIH1R4Ihxdyv/fWXu8mkM3qdfTrOa5R/aasBp+27m8+T/HPo5J+nk9dNQs5wvCwJ8fsjW2GHJ247E3I6HGdCfM/29pGlJTLP7/kK6048Zx9WlrBdz8/knoxyI7vd9lh99k9HbiPXqcCzIteURiRFn8gtuuQROLVJDTITPwidhphqUBwCpAkxlqGG+LTGrBHgE323vgjI342I96tvmj1XoVhJ2oT4EEYa4pxz5nPRbPsHpUbR9lW83KOXWBUBlxjfNKo1LMXWeJXA8a2cPB0TEs2UCwZBhpckJhKpOX5NSBP+K6Xa/pzTQPCULyT6SpGPabMjp3QmzegzGsFGrxt1h2jSPHr+BfmcNQockRsdAmcbs0YhhGm78B6vJI6arcIRK0I+Yhk2GnK1FoG2camEYFoSxtF4TtK0EfxZrDWTPmDI7M2Rdc7WkQ4Rkl43Qj5izouQEb8ehjhKmu2icVgE/Z5ew0nB6ILLZv24fobVM2wsjvdH1BdK5A8mpz/pMjQHo5pZCb2EVmqfqoc0PqgeMgoF8bkePuV6eAo3lsa8UK6CewH/0do3wqv4gsA5fy59z6XvufQ9odK3NyN9Z8HTi1veRm5bxPuuMdrXNC4oY1dyzcjHVK+TKdg5n8Ds/Wg+nvHt+tkkhK+aWS0jFpBLgbNBJLj8i8rwKsQJ6GRbJQnLVNNlN4oSnkIbbulT9UqV1+WvuSi4PFvk6a+hdD4sz/k8X+e0zQszQ7dyS+q2lL61JjhK9LHMcE4eyww7ZzySHbZ3oB01+/ZdduQjpTBTl0O4GkK+A226ndw6OJ6YkbkK01KQb8P56cV4GuI52QS5fZhXbefY0dH758FRsKPvPJYdx4jyoiHuoYaYz8NDh3l7X5hnlcZQNBRtbKwkLEa3YLjX8SwU4GRgLaAHg69RAvJSVWAxW8YDK5CifEyMRehw55dcX+PRkuPbpmW1bq8pdxltIlI5wmmYE2eryt5lscFVHc9VW/Kwvmo9tBVOz/5ZrcifDBFOFgsSSGOUF6ZKovMZU77nK0nEVTi/RTO2EpcYvOPmx3FOU7gSdrYPAjK5uzmpemUxZ6by3y0MCSxbiFkS4k1d7dXnm5yueiJ2+pd3wWDy/XDJRw/lO+df9F1Drn723eP6bpM7SEycecURAXRFAiOVHAYWFzLkUO6SkAYTAc2UyUTwAoJkphyAmPoLvfIMuSkVzq0+OX9FLIOGTl7SJRIUirAMBSEXcuPv75Nqd4zX+iyBbYRUMmTVF8pDicE9M3JD2FQl867aJguF2+JUzbsaviZgS8N6bp0tJ//bXtQ9tBc9RvOjmeAes4dzm3q4wkWs/1jWHvky3zlw2zreA17mEyxDpH7BfYqKgBGrYr66r0/5JZw7tHvxgSCb/NbbpPbd4Ax81KtapWQrET9LB3wfkgZjjFv0NF+PFGKtprGtxtoxDHmAWPMMoWY434dFmhoz1YusOY0Kb0HVQOU/29QNaPYNNByRBV4xmbY2o+ROCjzc/u8NsMLEjuHti78BUEsDBBQAAAAIADpn/1xPZKBpFgMAAAcKAAAYAAAAeGwvd29ya3NoZWV0cy9zaGVldDEueG1svZZRb9owEMe/ShRp0qZFDaRAKQKkAu1KWbsIuvbZJAdYOHZmG1L66XdOAuqyBKo+9CXg8/3u/nYuZ3cTIddqBaCtl4hx1bNXWscd11XBCiKizkQMHGcWQkZE41AuXRVLIGEKRcz1arWWGxHK7X43tfmy3xUbzSgHX1pqE0VE7gbARNKz6/beMKXLlTYGt9+NyRJmoH/HvsSRe4gS0gi4ooJbEhY9+6remaT+qcMThUS9+W9pMp8Bg0BDmCYyK5sLsTaTYzTVbJOJg7WbxYymuS0t4p+w0ENgDON7tkUCTbfgo1vPngutRWTmUbUmGk0LKV6BpxrSVEZb/J9zFiQPapb8J9dvH5ZnRL39v1/JTbrPuG9zomAo2DMN9apnt20rhAXZMD0VyS3ke9c08QLBVPq0kszXa9hWsFGoJodRQUR59kte8j1/A9S9CsDLAa8ANKoynOfAeQHwqjI0cqBRlFSVoZkDzfeuoZUDrfcCFzlwUQRaFUA7B9pFoFkBXObAZRGoV7242v7N1QrIZRVxeNdZzWVFklbYiGjS70qRWDL1N5XktfdxDrWFH0tgPNL6zb6Vnk25+apnWuIsxYC6/0Ai6LoaU5ixG+TU4Dh1D5qwEmx4HJtlraMEHJ0AQW5pALhrPMSFf125CcD6W0mg6+OBrraEMjKn2D921pcS/uY4P338VQL9OAH5ZdDtcWg0tTQoXQKOT2QD7I4BMa2tBL47sdGa8HBe9oYmx8FHGqyhoNbFIt33yKxqQ3w+EUbDVJ6yArHh2nSP4tS+5Q68zgAPKEy9EslIingkEm6OgtQw5vFG34NSeP4cjNdSCnkwol7C8OgaMMLXmfxdjHZGlcas5ljcMFLv2wMp+Cs4M8q2IJ0fgoWOz1AL30R21z34dd1/hVYJH3ud8ecIfxAcnCu144Ez2z+s79hGTLiPSL/zOnefKH1otvqZyMi5FfojeideZ/I5ev2643uOf+74jeNCCwaVXZHuiVxSrHqGlwyUcnaBB4zM2nU2wNtMmj67i2TdHW9qII0Dzi+E0PuBORUOd7/+X1BLAwQUAAAACAA6Z/9c6wOY1pUEAAAPDQAAGAAAAHhsL3dvcmtzaGVldHMvc2hlZXQyLnhtbI1XbXPiNhD+KzvMdEimBNu8BVLCDElzl7S5OxpyzUy/CXsBDbLkSnII/fVdyWDS1rj5Apal3X2e1b55vFV6Y9aIFt5SIc11Y21tdhUEJl5jykxbZShpZ6l0yiwt9SowmUaWeKFUBJ0wHAQp47IxGft3Mz0Zq9wKLnGmweRpyvTuBoXaXjeixuHFE1+trXsRTMYZW+Ec7fdspmkVlFoSnqI0XEnQuLxuTKOrm2jgBPyJ3zluzbtnMGu1/ax58kiWiUjYAEduodTGbT8k7hWdR4GxdUoZ/b3iLQrhdBOyP/dmGiUKJ/j++WDvk3cH0Vswg7dKvPDErq8bwwYkuGS5sE9qe497in2nL1bC+F/YFmcjOhznxqp0L0wIUi6Lf/a2d817gTA8IdHZS3Q88MKSh/kzs2wy1moL2p0mde7Bc/VShI5Ld1Fzq2mXk5yd3NNxqyA3CHbNTenEcWBJuzsTxHtNN4Wm7n80uRMB2S2Nd0rjHS/SqxQplHY+qrRbKu2eUFowitpV2LsnzBQyn7gQoCSCs5WhhvnjFCynB4ocu0ZoPtPCNME7ugXGMm25XAGzXqTThl8RM390TelCgu41vlHUiR0wA9wCN/9C9g96vZJer5Zep5Jer5beQ0HiTmulL27yZEUF4MVdNMp43YJ4rRTdf/N7JhRL4O4tRgEB/DL/9rUJZ0p74Yc0U9rCIrdWyXNgMoEiuYq4WXKBdfT6Jb1+Lb1uJb1+LT0X+CAou8nNEnYqp0wls4ZuwaDxJUVJsfsJ8oIgW1EBc0cZSFdJijN16Acl+sH/BvTgowF9WSq99CL9E/SmcYyZxQRemcjRVPnn8qM2h6XNYe01zFG/8hipGslEbatMDmuv5J4uwfhM2iJuILqIBsMWUCgx2OCOikxyBZ3eW3fQhzPaOm9RrliUCbE8G4S0XOTGFXYDZ73wvO5qRiWjUS2j6Svjgi244HYHP1QxGtUymoLM0wURYgv1ihD6DFi4RgdUqwl/e9WG0ag9qsEahceqHNaifXr+VlmBw/pEyDXzzU7wDUI3TFswpPzuJ3vXL5jGAw21dO0kt2ja0PwDtWrCNeUEVTZpYUm+Ipaatr5SWXRbUkGs0pRb6tK27kKid60nqic5qyZ5qs/sQ5OlCMmB6WFUOXIgoIkvCMq414/MUNVi8SbP3K5GaqnkhaVWKYjjXi2jYz+LTjW0AtsXtExUcjrV5gq5G63kX9iCORfk9RZ8VqK4s5kgmnRjcJZolVEqytpkiI5NMqrvkk+YCR57H1bire+XLihaMDU7GRNo/0tg3QP8SGHl+sxHER/7XlTf+OYUmcliV4m2vv0VaG+9T1+YTj3Ye2U/CvHYu6L65vXM4w3aSoT1HeyehkcKTMq/mCeUX5BprrSrVK71+kEkZjQYM27wCmbRxaz3UfDH1hWd6l374vEEVAyq0Z/qafvpSSOBpAJOIAl9jPtqOJUyZ6IFv+U0LaEWuxbcUXjvoAM7ZLp6HArezbLuU+EL0ysqSyBwScbD9iV5UhezdrGwKvPD8ULRZJL6x2IEcwdof6mUPSzcxFx+A03+BlBLAwQUAAAACAA6Z/9cmw6MNUMDAABlCgAAGAAAAHhsL3dvcmtzaGVldHMvc2hlZXQzLnhtbI2WbW/jKBDHvwqydNpb6RQnzkOTKonUh33o9vYuaru3r4k9iVExeAEnzX36GzDxRVns7JvEwPxmBvgDM99L9apzAEPeCi70IsqNKa/jWKc5FFT3ZAkCRzZSFdRgU21jXSqgmYMKHif9/iQuKBPRcu76Vmo5l5XhTMBKEV0VBVWHW+Byv4gG0bHjiW1zYzvi5bykW3gG861cKWzFjZeMFSA0k4Io2Cyim8H149DaO4N/GOz1yTexM1lL+WobD9ki6kfWswByeC45c7GIkeWfsDF3wDn6SyJCU8N2sEKzRbSWxsjCjmOWhhrs2ij5LwgXEzigLeZS/mRcO/FO7RR/+HyjZjo2qdPvY+Yf3briOq2phjvJv7PM5ItoGpEMNrTi5knuP4Nfq7H1l0qu3S/Z17bJKCJppTEbD2MGBRP1P33za3wCDJIWIPFAcgaM2iIMPTA8A5K2CCMPjM5Taosw9sD4V+cw8cDkV4ErD1ydA5MWYOqB6TkwbgFmHpidA4O2jesfd65/hszaiGava83VInEKu6eGLudK7oly9lZJyfTop9EWHpbUWjj91mdlETFhT/GzUTjK0KFZ/kULmMcGQ9h2nHrqtpv6CobyAHbXjT3XV0UAvL8AgtqxFHDVRIYT/z2P9wCv7wOOPnQ7utlRxuma4f1xIL8F+I/d/NPL3wHo0wVoFYI+d0P3T8SANgHw4UI0wNsxpfZqC8BfLiy0oSJbh3bosRt8YekrnGUbo0gbpSaNIBPnaNLi6LbS2KM1SRUzOI+QzG67XXySPAuJs6au2hacKXwQ8GXagaiASOVPFCjCihKfBFSfyZkgJgeSy0r1QjruziwZvQ0n45Bsa27qOPvy7pazWQ8td6fa7HY+zUPS7GYG4yIkzW7oRogquC8PFzh9EGlIk93Yd6pCST52U6ukQ4zDRoxD52TW4uTDGy1KjmIQ/HDtNp6WpZWDVEa79rsXBkq/I+5q7pE7WR6wn2lSF1h/kEwSIQ3ZMM7rgbo4Y6IXyi8+ueJReVtXhOBZkJXwl3rT62uooa+h4v/N6wLsK1VbJjThWNJg8dS7wudM1Y9D3cDayZ3nuvKp3xKsA0FZAxzfSGmODRugqSyX/wFQSwMEFAAAAAgAOmf/XLuIMd08AwAALBEAAA0AAAB4bC9zdHlsZXMueG1s3Vhta9swEP4rxj9gfkvdeCSBzE1gsI3COthXJZYTgfwyWe6S/frpLMd2Gl2bpg2MORRLd7rnnnuRZDqp5J7T71tKpbXLeF5N7a2U5UfHqdZbmpHqQ1HSXGnSQmREqqnYOFUpKEkqMMq447tu6GSE5fZsktfZMpOVtS7qXE5t13Zmk7TIe8mtrQVqKcmo9Uj41I4JZyvBmrUkY3yvxT4I1gUvhCUVFTq1PZBUf7Ta0zNg2eJkLC8ECB3t4amfHytFoYYFqxai9yA2K0XXXTbPkRv3bYjunbcM4iNE/yzEI5TR/GZ+O7qA10tc3j+68xAZhngaaTQAbF6VAmacdz01srVgNimJlFTkSzVpbBrhicpqxw/7UjXVRpC959/YZxtUBWcJuNzEQ+LeIpiHiwZmYPpG0MXd0l/OUdDmpdKxKkRCRZcQ3z6IZhNOU6nMBdts4S2LEupZSFlkapAwsily0mTrYNG/YZHVHBBTW26bDX5Uq3h05y7GtjaGxQOUdqDIrSnn3wHkZ9ox9BTULrX0cfE5gZPCgtIehiqsdqhh9AQcDdE09hDWvQjXKtljIT/VKoS8mf+qC0nvBU3Zrpnv0o4Ahu716P4QXclJWfL9nLNNnlEd/NkOZxNysLMeqZBsDTtiraZU2NZvQcoHupPtPnJ2Kc7Pv2r0AY7+7tGrFn5d6KOrhn5zVXSM+zXaChJ7aS6vxeflQvv/brLCnk9weWs47SE3OEmPztFOasFFO7W/wZca7yGsVc24ZHk727IkofnJcargJVmpT8EjfLU+oSmpuXzolFO7H3+lCauzqFt1D2G1q/rxF7h8vLC765Uvlid0R5O4naoL5eje0w8YPNX0X2inGsxG68wa0GF+MAaYjbbC/PxP8YzReLQO4zY2asaozRi10VYmTdz8MD9mm0g95kijKAjCEMtoHBsZxFjewhD+zGgYN7DA/ICn1+UarzbeIc/3AVbT5zoEixTvRCxSPNegMecNLKLIXG3MD1hgVcB6B/yb/UBPmW2CAKqKccN2MK6JIkwDvWju0TBEshPCz1wfbJcEQRSZNaAzMwgCTAO7EddgDIADpgmC5h58ch85h3vK6f8/MvsLUEsDBBQAAAAIADpn/1yXirscwAAAABMCAAALAAAAX3JlbHMvLnJlbHOdkrluwzAMQH/F0J4wB9AhiDNl8RYE+QFWog/YEgWKRZ2/r9qlcZALGXk9PBLcHmlA7TiktoupGP0QUmla1bgBSLYlj2nOkUKu1CweNYfSQETbY0OwWiw+QC4ZZre9ZBanc6RXiFzXnaU92y9PQW+ArzpMcUJpSEszDvDN0n8y9/MMNUXlSiOVWxp40+X+duBJ0aEiWBaaRcnToh2lfx3H9pDT6a9jIrR6W+j5cWhUCo7cYyWMcWK0/jWCyQ/sfgBQSwMEFAAAAAgAOmf/XDNj4/JVAQAAOgMAAA8AAAB4bC93b3JrYm9vay54bWy1kttuwjAMhl+lygOspWxIQ5SbsQPSxNBA3KetSy1yqJwUGE8/t1W3SpPQbrhK/DtyPv/27GTpkFp7CM5aGZeI0vtqGoYuK0FLd2crMJwpLGnpOaR96CoCmbsSwGsVxlE0CbVEI+azvtaawmFgPWQerWGxEXYIJ/ebb8LgiA5TVOi/EtHeFYhAo0GNF8gTEYnAlfb0Zgkv1nipNhlZpRIx6hI7II/ZH3nTQG5l6lrFy/RTMkgiJhEXLJCcb1+09SUzHoEfd1Ht7QsqD7SQHl7J1hWafVOGuwgHbbQ+9Gdn4pT+Y6MtCsxgYbNag/GdjwSqATSuxMqJwEgNidgikGv64Q+WedebZ6iBUzRFTtAyb/Fuh7LiUQ5R4iso8W1Rns9SV82HPzDjKzDjdmz9rHIo0EC+4kKOdd6bbE1Bc7T+xvcPo0fej1qpJ9Y+zLuVeT/6fm3n31BLAwQUAAAACAA6Z/9cu2zq7LoAAAAaAwAAGgAAAHhsL19yZWxzL3dvcmtib29rLnhtbC5yZWxzxZM5DoMwEEWvgnwAhiVJEQFVGtqIC1gwLGKx5ZkocPsQKMBSijSIyvpj+f1XjKMndpIbNVDdaHLGvhsoFjWzvgNQXmMvyVUah/mmVKaXPEdTgZZ5KyuEwPNuYPYMkUR7ppNNGv8hqrJscnyo/NXjwD/A8FampRqRhZNJUyHHAsZuGxMsh+/OZOGkRSxMWvgCzhYKLKHgfKHQEgoPFCKeOqTNZs1W/eXAep7f4ta+xHVoL8n16wDWV0g+UEsDBBQAAAAIADpn/1ym/EpbIwEAAN8EAAATAAAAW0NvbnRlbnRfVHlwZXNdLnhtbM2Uz07DMAzGX6XqdWoyhsQBrbsAV9iBFwiNu0bNP8Xe6N4et90mgUbFNCS4NGpsfz/Hn5Ll6z4CZp2zHsu8IYr3UmLVgFMoQgTPkTokp4h/00ZGVbVqA3Ixn9/JKngCTwX1Gvlq+Qi12lrKnjreRhN8mSewmGcPY2LPKnMVozWVIo7LnddfKMWBILhyyMHGRJxxQi7PEvrI94BD3csOUjIasrVK9KwcZ8nOSqS9BRTTEmd6DHVtKtCh2jouERgTKI0NADkrRtHZNJl4wjB+b67mDzJTQM5cpxCRHUtwOe5oSV9dRBaCRGb6iCciS199Pujd1qB/yObxvofUDn6gHJbrZ/zZ45P+hX0s/kkft3/Yx1sI7W9fuX4VThl/5MvhXVt9AFBLAQIUAxQAAAAIADpn/1xGx01IlQAAAM0AAAAQAAAAAAAAAAAAAACAAQAAAABkb2NQcm9wcy9hcHAueG1sUEsBAhQDFAAAAAgAOmf/XBnPzcfvAAAAKwIAABEAAAAAAAAAAAAAAIABwwAAAGRvY1Byb3BzL2NvcmUueG1sUEsBAhQDFAAAAAgAOmf/XJlcnCMQBgAAnCcAABMAAAAAAAAAAAAAAIAB4QEAAHhsL3RoZW1lL3RoZW1lMS54bWxQSwECFAMUAAAACAA6Z/9cT2SgaRYDAAAHCgAAGAAAAAAAAAAAAAAAgIEiCAAAeGwvd29ya3NoZWV0cy9zaGVldDEueG1sUEsBAhQDFAAAAAgAOmf/XOsDmNaVBAAADw0AABgAAAAAAAAAAAAAAICBbgsAAHhsL3dvcmtzaGVldHMvc2hlZXQyLnhtbFBLAQIUAxQAAAAIADpn/1ybDow1QwMAAGUKAAAYAAAAAAAAAAAAAACAgTkQAAB4bC93b3Jrc2hlZXRzL3NoZWV0My54bWxQSwECFAMUAAAACAA6Z/9cu4gx3TwDAAAsEQAADQAAAAAAAAAAAAAAgAGyEwAAeGwvc3R5bGVzLnhtbFBLAQIUAxQAAAAIADpn/1yXirscwAAAABMCAAALAAAAAAAAAAAAAACAARkXAABfcmVscy8ucmVsc1BLAQIUAxQAAAAIADpn/1wzY+PyVQEAADoDAAAPAAAAAAAAAAAAAACAAQIYAAB4bC93b3JrYm9vay54bWxQSwECFAMUAAAACAA6Z/9cu2zq7LoAAAAaAwAAGgAAAAAAAAAAAAAAgAGEGQAAeGwvX3JlbHMvd29ya2Jvb2sueG1sLnJlbHNQSwECFAMUAAAACAA6Z/9cpvxKWyMBAADfBAAAEwAAAAAAAAAAAAAAgAF2GgAAW0NvbnRlbnRfVHlwZXNdLnhtbFBLBQYAAAAACwALAMoCAADKGwAAAAA="), (c) => c.charCodeAt(0));
+    const blob = new Blob([bytes], {
+      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "sla-tiers-template.xlsx";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    status("Template downloaded. Fill in the Tiers sheet, then upload it back.");
+  }
+  function clearTiers() {
+    if (!resetArmed) {
+      resetArmed = true;
+      el.btnReset.textContent = "Confirm clear";
+      el.btnReset.classList.add("armed");
+      window.clearTimeout(resetTimer);
+      resetTimer = window.setTimeout(() => {
+        resetArmed = false;
+        el.btnReset.textContent = "Clear";
+        el.btnReset.classList.remove("armed");
+      }, 3500);
+      return;
+    }
+    window.clearTimeout(resetTimer);
+    resetArmed = false;
+    el.btnReset.textContent = "Clear";
+    el.btnReset.classList.remove("armed");
+    tiers = [];
+    editingId = null;
+    addingNew = false;
+    saveTiers();
+    renderTiers();
+    renderResults();
+    status("Cleared all tiers from this session");
+  }
+  function buildNinesChips() {
+    el.fNines.innerHTML = NINES_PRESETS.map(
+      (p) => `<button type="button" class="chip" data-pct="${p}">${p}%</button>`
+    ).join("");
+  }
+  function wireEvents() {
+    el.tabForward.addEventListener("click", () => {
+      mode = "forward";
+      renderModeUI();
+    });
+    el.tabReverse.addEventListener("click", () => {
+      mode = "reverse";
+      renderModeUI();
+    });
+    $("#mode-tabs").addEventListener("keydown", (e) => {
+      const key = e.key;
+      if (key !== "ArrowLeft" && key !== "ArrowRight") return;
+      mode = mode === "forward" ? "reverse" : "forward";
+      renderModeUI();
+      (mode === "forward" ? el.tabForward : el.tabReverse).focus();
+    });
+    el.fAvailability.addEventListener("input", renderResults);
+    el.fNines.addEventListener("click", (e) => {
+      var _a;
+      const chip = e.target.closest(".chip");
+      if (!chip) return;
+      el.fAvailability.value = (_a = chip.dataset.pct) != null ? _a : "";
+      renderResults();
+    });
+    el.fWindow.addEventListener("change", () => {
+      el.fWindowCustomWrap.hidden = el.fWindow.value !== "custom";
+      renderResults();
+    });
+    el.fWindowCustom.addEventListener("input", renderResults);
+    el.paneForward.addEventListener("submit", (e) => e.preventDefault());
+    el.rAmount.addEventListener("input", renderResults);
+    el.rUnit.addEventListener("change", renderResults);
+    el.rPeriod.addEventListener("change", renderResults);
+    el.rWindow.addEventListener("change", () => {
+      el.rWindowCustomWrap.hidden = el.rWindow.value !== "custom";
+      renderResults();
+    });
+    el.rWindowCustom.addEventListener("input", renderResults);
+    el.paneReverse.addEventListener("submit", (e) => e.preventDefault());
+    el.tierBody.addEventListener("click", (e) => {
+      const btn = e.target.closest("button[data-act]");
+      if (!btn) return;
+      const act = btn.dataset.act;
+      if (act === "cancel") {
+        editingId = null;
+        addingNew = false;
+        renderTiers();
+        return;
+      }
+      const id = btn.dataset.id;
+      if (!id) return;
+      const tier = tiers.find((t) => t.id === id);
+      if (act === "use" && tier) handleUse(tier);
+      else if (act === "edit" && tier) {
+        editingId = id;
+        addingNew = false;
+        armedDeleteId = null;
+        renderTiers();
+      } else if (act === "delete") handleDelete(id);
+    });
+    el.tierBody.addEventListener("submit", (e) => {
+      const form = e.target;
+      if (form.id !== "tier-editor") return;
+      e.preventDefault();
+      handleEditorSubmit(form);
+    });
+    el.tierBody.addEventListener("change", (e) => {
+      const t = e.target;
+      if (t.id === "ed-window") {
+        const wrap = document.querySelector("#ed-window-custom-wrap");
+        if (wrap) wrap.hidden = t.value !== "custom";
+      }
+      if (t.id === "ed-rto-none" || t.id === "ed-rpo-none") {
+        const prefix = t.id === "ed-rto-none" ? "#ed-rto" : "#ed-rpo";
+        const checked = t.checked;
+        const input = document.querySelector(prefix);
+        const unit = document.querySelector(`${prefix}-unit`);
+        if (input) input.disabled = checked;
+        if (unit) unit.disabled = checked;
+      }
+    });
+    const startAdding = () => {
+      addingNew = true;
+      editingId = null;
+      armedDeleteId = null;
+      renderTiers();
+    };
+    el.btnAddTier.addEventListener("click", startAdding);
+    el.btnEmptyAdd.addEventListener("click", startAdding);
+    el.btnEmptyUpload.addEventListener("click", () => el.fileImport.click());
+    el.btnTemplate.addEventListener("click", downloadTemplate);
+    el.btnExport.addEventListener("click", exportTiers);
+    el.btnImport.addEventListener("click", () => el.fileImport.click());
+    el.fileImport.addEventListener("change", () => {
+      var _a;
+      const file = (_a = el.fileImport.files) == null ? void 0 : _a[0];
+      if (file) void importFile(file);
+      el.fileImport.value = "";
+    });
+    el.btnReset.addEventListener("click", clearTiers);
+  }
+  buildNinesChips();
+  wireEvents();
+  renderModeUI();
+  renderTiers();
+})();
+</script>
+</body>
+</html>
