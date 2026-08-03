@@ -70,9 +70,14 @@ ok(
 
 // --- stacked layout: preview above source, not side by side -----------------
 const panes = [...document.querySelectorAll('.workspace .pane')].map((p) =>
-  p.classList.contains('pane-preview') ? 'preview' : 'editor',
+  p.classList.contains('pane-preview') ? 'preview' : p.classList.contains('pane-builder') ? 'builder' : 'editor',
 );
-ok(JSON.stringify(panes) === JSON.stringify(['preview', 'editor']), `preview precedes source, got ${JSON.stringify(panes)}`);
+ok(
+  JSON.stringify(panes) === JSON.stringify(['preview', 'builder', 'editor']),
+  `preview, then the builder, then source, got ${JSON.stringify(panes)}`,
+);
+ok(panes.indexOf('preview') < panes.indexOf('editor'), 'preview precedes source');
+ok(document.querySelector('#sankey-builder').hidden, 'the sankey builder is hidden on boot');
 ok(
   dom.window.getComputedStyle(document.querySelector('.workspace')).flexDirection === 'column',
   'workspace stacks in a column',
@@ -117,6 +122,10 @@ ok(document.querySelector('#btn-reset-layout').hidden, 'reset hidden until somet
 ok(/is-draggable/.test(html), 'draggable affordance styles present');
 ok(/cursor:\s*grab/.test(html), 'grab cursor defined');
 ok(/mermaidstudio\.v1\.offsets/.test(html), 'offsets persist under their own key');
+ok(/resize:\s*vertical/.test(html), 'the preview pane can be dragged taller');
+ok(/is-panning/.test(html), 'pan state is styled');
+ok(document.querySelector('#sankey-width') !== null, 'sankey width control present');
+ok(document.querySelector('#sankey-height') !== null, 'sankey height control present');
 
 // --- starters and cheat sheet ------------------------------------------------
 const starters = document.querySelectorAll('.starter[data-starter]');

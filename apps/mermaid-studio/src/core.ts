@@ -24,6 +24,7 @@ export const DIAGRAM_KINDS: readonly DiagramKind[] = [
   { id: 'mindmap', label: 'Mind map', openers: ['mindmap'] },
   { id: 'timeline', label: 'Timeline', openers: ['timeline'] },
   { id: 'quadrant', label: 'Quadrant', openers: ['quadrantchart'] },
+  { id: 'sankey', label: 'Sankey', openers: ['sankey-beta', 'sankey'] },
   { id: 'block', label: 'Block', openers: ['block-beta', 'block'] },
 ];
 
@@ -330,6 +331,30 @@ quadrantChart
     Search relevance: [0.30, 0.55]
     Theme customisation: [0.60, 0.25]
     Audit export: [0.20, 0.35]`,
+  },
+  {
+    id: 'sankey',
+    label: 'Flow volumes',
+    kind: 'Sankey',
+    blurb: 'Where quantity goes and how much is lost on the way. Built and tuned from the table below.',
+    code: `---
+title: Support demand
+config:
+  sankey:
+    showValues: true
+    linkColor: gradient
+    nodeAlignment: justify
+---
+sankey-beta
+
+Inbound contacts,Self-service,420
+Inbound contacts,Assisted,580
+Self-service,Resolved,360
+Self-service,Assisted,60
+Assisted,Resolved,520
+Assisted,Escalated,120
+Escalated,Resolved,95
+Escalated,Open,25`,
   },
   {
     id: 'mindmap',
@@ -683,6 +708,233 @@ export function setQuadrantPoint(source: string, label: string, x: number, y: nu
   const indent = m[1] ?? '';
   lines[target.line] = `${indent}${label}: [${clamp01(x).toFixed(2)}, ${clamp01(y).toFixed(2)}]`;
   return lines.join('\n');
+}
+
+// ---------------------------------------------------------------------------
+// Sankey diagrams: headerless CSV of source,target,value
+// ---------------------------------------------------------------------------
+
+export interface SankeyFlow {
+  source: string;
+  target: string;
+  value: number;
+}
+
+/** Split one CSV line, honouring "quoted" fields and "" escapes. */
+export function parseCsvLine(line: string): string[] {
+  const out: string[] = [];
+  let field = '';
+  let quoted = false;
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i];
+    if (quoted) {
+      if (ch === '"') {
+        if (line[i + 1] === '"') {
+          field += '"';
+          i += 1;
+        } else {
+          quoted = false;
+        }
+      } else {
+        field += ch;
+      }
+    } else if (ch === '"') {
+      quoted = true;
+    } else if (ch === ',') {
+      out.push(field.trim());
+      field = '';
+    } else {
+      field += ch;
+    }
+  }
+  out.push(field.trim());
+  return out;
+}
+
+/** Quote a field only when it needs it, as Mermaid's own examples do. */
+export function csvField(value: string): string {
+  return /[",\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
+}
+
+/**
+ * Read the flows out of a sankey source. Rows that are not three columns with
+ * a numeric value are skipped rather than guessed at.
+ */
+export function parseSankeyFlows(source: string): SankeyFlow[] {
+  const body = stripFrontmatter(source);
+  const out: SankeyFlow[] = [];
+  let seenOpener = false;
+  for (const raw of body.split('\n')) {
+    const line = raw.trim();
+    if (line === '' || line.startsWith('%%')) continue;
+    if (!seenOpener) {
+      if (/^sankey(-beta)?\b/i.test(line)) {
+        seenOpener = true;
+        continue;
+      }
+      // Tolerate sources where the opener is missing.
+      seenOpener = true;
+    }
+    const fields = parseCsvLine(line);
+    if (fields.length < 3) continue;
+    const value = Number(fields[2]);
+    const src = fields[0] ?? '';
+    const tgt = fields[1] ?? '';
+    if (src === '' || tgt === '' || !Number.isFinite(value)) continue;
+    out.push({ source: src, target: tgt, value });
+  }
+  return out;
+}
+
+function formatFlowValue(n: number): string {
+  return Number.isInteger(n) ? String(n) : String(Math.round(n * 1000) / 1000);
+}
+
+export function serialiseSankeyFlows(flows: readonly SankeyFlow[]): string {
+  return flows
+    .map((f) => `${csvField(f.source)},${csvField(f.target)},${formatFlowValue(f.value)}`)
+    .join('\n');
+}
+
+/**
+ * Replace the flow rows while keeping frontmatter, the `sankey-beta` opener
+ * and any comment lines that precede the data.
+ */
+export function setSankeyFlows(source: string, flows: readonly SankeyFlow[]): string {
+  const fmMatch = /^\s*---\s*\n[\s\S]*?\n---\n?/.exec(source);
+  const frontmatter = fmMatch ? fmMatch[0] : '';
+  const body = fmMatch ? source.slice(fmMatch[0].length) : source;
+
+  const preamble: string[] = [];
+  for (const raw of body.split('\n')) {
+    const line = raw.trim();
+    if (line === '' || line.startsWith('%%') || /^sankey(-beta)?\b/i.test(line)) {
+      preamble.push(raw);
+      if (/^sankey(-beta)?\b/i.test(line)) break;
+    } else {
+      break;
+    }
+  }
+  if (!preamble.some((l) => /^sankey(-beta)?\b/i.test(l.trim()))) preamble.push('sankey-beta');
+
+  const rows = serialiseSankeyFlows(flows);
+  return `${frontmatter}${preamble.join('\n')}\n\n${rows}${rows === '' ? '' : '\n'}`;
+}
+
+export interface SankeyBalanceRow {
+  node: string;
+  inflow: number;
+  outflow: number;
+  /** outflow − inflow; non-zero on an intermediate node means a leak. */
+  net: number;
+  kind: 'source' | 'sink' | 'through';
+}
+
+/**
+ * Per-node totals. A through-node whose inflow and outflow differ is usually a
+ * mistake in the data, and is the single most useful thing to surface while
+ * building one of these.
+ */
+export function sankeyBalance(flows: readonly SankeyFlow[]): SankeyBalanceRow[] {
+  const inflow = new Map<string, number>();
+  const outflow = new Map<string, number>();
+  const order: string[] = [];
+  const note = (name: string): void => {
+    if (!order.includes(name)) order.push(name);
+  };
+  for (const f of flows) {
+    note(f.source);
+    note(f.target);
+    outflow.set(f.source, (outflow.get(f.source) ?? 0) + f.value);
+    inflow.set(f.target, (inflow.get(f.target) ?? 0) + f.value);
+  }
+  return order.map((node) => {
+    const i = inflow.get(node) ?? 0;
+    const o = outflow.get(node) ?? 0;
+    const kind: SankeyBalanceRow['kind'] = i === 0 ? 'source' : o === 0 ? 'sink' : 'through';
+    return { node, inflow: i, outflow: o, net: Math.round((o - i) * 1000) / 1000, kind };
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Sankey configuration, held in frontmatter
+// ---------------------------------------------------------------------------
+
+export type SankeyLinkColor = 'source' | 'target' | 'gradient';
+export type SankeyNodeAlignment = 'justify' | 'center' | 'left' | 'right';
+
+export interface SankeyConfig {
+  showValues?: boolean;
+  linkColor?: SankeyLinkColor;
+  nodeAlignment?: SankeyNodeAlignment;
+  /** Mermaid's own canvas size for the diagram; defaults are 600 × 400. */
+  width?: number;
+  height?: number;
+}
+
+export const SANKEY_DEFAULT_WIDTH = 600;
+export const SANKEY_DEFAULT_HEIGHT = 400;
+export const SANKEY_MIN_SIZE = 200;
+export const SANKEY_MAX_SIZE = 4000;
+
+export function clampSankeySize(n: number, fallback: number): number {
+  if (!Number.isFinite(n)) return fallback;
+  return Math.round(Math.min(SANKEY_MAX_SIZE, Math.max(SANKEY_MIN_SIZE, n)));
+}
+
+export const SANKEY_LINK_COLORS: readonly SankeyLinkColor[] = ['source', 'target', 'gradient'];
+export const SANKEY_ALIGNMENTS: readonly SankeyNodeAlignment[] = ['justify', 'center', 'left', 'right'];
+
+/** Read `config: sankey:` values out of the frontmatter block. */
+export function parseSankeyConfig(source: string): SankeyConfig {
+  const fm = /^\s*---\s*\n([\s\S]*?)\n---/.exec(source);
+  if (!fm || fm[1] === undefined) return {};
+  const block = /(^|\n)\s*sankey:\s*\n([\s\S]*?)(\n\s*\S+:\s*(\n|$)|$)/.exec(fm[1]);
+  const text = block?.[2] ?? '';
+  const out: SankeyConfig = {};
+  const show = /^\s*showValues:\s*(true|false)\s*$/m.exec(text);
+  if (show) out.showValues = show[1] === 'true';
+  const link = /^\s*linkColor:\s*['"]?(\w+)['"]?\s*$/m.exec(text);
+  if (link && (SANKEY_LINK_COLORS as readonly string[]).includes(link[1] ?? '')) {
+    out.linkColor = link[1] as SankeyLinkColor;
+  }
+  const align = /^\s*nodeAlignment:\s*['"]?(\w+)['"]?\s*$/m.exec(text);
+  if (align && (SANKEY_ALIGNMENTS as readonly string[]).includes(align[1] ?? '')) {
+    out.nodeAlignment = align[1] as SankeyNodeAlignment;
+  }
+  const width = /^\s*width:\s*(\d+(?:\.\d+)?)\s*$/m.exec(text);
+  if (width) out.width = Number(width[1]);
+  const height = /^\s*height:\s*(\d+(?:\.\d+)?)\s*$/m.exec(text);
+  if (height) out.height = Number(height[1]);
+  return out;
+}
+
+/**
+ * Write sankey config back into frontmatter, preserving the title and
+ * rebuilding only the block this app owns.
+ *
+ * The patch is merged over whatever is already there, so setting one key can
+ * never silently drop the others.
+ */
+export function setSankeyConfig(source: string, patch: SankeyConfig): string {
+  const config: SankeyConfig = { ...parseSankeyConfig(source), ...patch };
+  const title = extractTitle(source);
+  const fmMatch = /^\s*---\s*\n([\s\S]*?)\n---\n?/.exec(source);
+  const body = fmMatch ? source.slice(fmMatch[0].length) : source;
+
+  const lines: string[] = [];
+  if (title) lines.push(`title: ${title}`);
+
+  const entries: string[] = [];
+  if (config.showValues !== undefined) entries.push(`    showValues: ${config.showValues}`);
+  if (config.linkColor !== undefined) entries.push(`    linkColor: ${config.linkColor}`);
+  if (config.nodeAlignment !== undefined) entries.push(`    nodeAlignment: ${config.nodeAlignment}`);
+  if (config.width !== undefined) entries.push(`    width: ${clampSankeySize(config.width, SANKEY_DEFAULT_WIDTH)}`);
+  if (config.height !== undefined) entries.push(`    height: ${clampSankeySize(config.height, SANKEY_DEFAULT_HEIGHT)}`);
+  if (entries.length > 0) lines.push('config:', '  sankey:', ...entries);
+
+  if (lines.length === 0) return body;
+  return `---\n${lines.join('\n')}\n---\n${body}`;
 }
 
 // ---------------------------------------------------------------------------

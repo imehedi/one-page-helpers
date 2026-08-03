@@ -46,7 +46,10 @@ if (args.has('--test')) {
     minify: true, // Mermaid is large; ship it minified
     logLevel: 'error',
   });
-  const js = result.outputFiles[0].text;
+  // A bundled library can contain the literal "</script>" inside a string,
+  // which would close the inline script tag early and dump the rest of the
+  // bundle onto the page as text. Escaping is a no-op inside JS literals.
+  const js = result.outputFiles[0].text.replace(/<\/(script)/gi, '<\\/$1');
   const css = await readFile('src/styles.css', 'utf8');
   const tpl = await readFile('src/template.html', 'utf8');
 

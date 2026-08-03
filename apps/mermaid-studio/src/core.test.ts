@@ -30,6 +30,18 @@ import {
   withTranslate,
   MAX_ZOOM,
   MIN_ZOOM,
+  SANKEY_DEFAULT_WIDTH,
+  SANKEY_MAX_SIZE,
+  SANKEY_MIN_SIZE,
+  clampSankeySize,
+  csvField,
+  parseCsvLine,
+  parseSankeyConfig,
+  parseSankeyFlows,
+  sankeyBalance,
+  serialiseSankeyFlows,
+  setSankeyConfig,
+  setSankeyFlows,
   sanitiseFilename,
   sourceStats,
   starterById,
@@ -350,6 +362,127 @@ eq(clamp01(0.5), 0.5, 'clamp passes through');
 eq(clamp01(-1), 0, 'clamp floors at 0');
 eq(clamp01(9), 1, 'clamp ceils at 1');
 eq(clamp01(NaN), 0, 'clamp handles NaN');
+
+// --- sankey: CSV handling ----------------------------------------------------
+eq(parseCsvLine('a,b,3'), ['a', 'b', '3'], 'plain csv line');
+eq(parseCsvLine('"A, Inc",b,3'), ['A, Inc', 'b', '3'], 'quoted field containing a comma');
+eq(parseCsvLine('"say ""hi""",b,3'), ['say "hi"', 'b', '3'], 'doubled quotes unescape');
+eq(parseCsvLine(' a , b , 3 '), ['a', 'b', '3'], 'surrounding spaces trimmed');
+
+eq(csvField('plain'), 'plain', 'plain field is not quoted');
+eq(csvField('has, comma'), '"has, comma"', 'comma forces quoting');
+eq(csvField('say "hi"'), '"say ""hi"""', 'quotes are doubled');
+// Round trip through both directions
+eq(parseCsvLine(`${csvField('A, Inc')},b,1`)[0], 'A, Inc', 'csv round-trips a comma');
+eq(parseCsvLine(`${csvField('say "hi"')},b,1`)[0], 'say "hi"', 'csv round-trips quotes');
+
+// --- sankey: flows -----------------------------------------------------------
+const sankeySrc = `---
+title: Support demand
+config:
+  sankey:
+    showValues: true
+    linkColor: gradient
+---
+sankey-beta
+
+Inbound,Self-service,420
+Inbound,Assisted,580
+Assisted,Resolved,520`;
+
+const flows = parseSankeyFlows(sankeySrc);
+eq(flows.length, 3, 'three flows parsed');
+eq(flows[0], { source: 'Inbound', target: 'Self-service', value: 420 }, 'first flow');
+eq(flows[2]?.value, 520, 'numeric values parsed');
+eq(parseSankeyFlows('sankey-beta\n\nA,B,1\nbroken row\nC,D,2').length, 2, 'malformed rows are skipped');
+eq(parseSankeyFlows('sankey-beta\nA,B,notanumber').length, 0, 'non-numeric values are skipped');
+eq(parseSankeyFlows('sankey-beta\n%% a comment\nA,B,5').length, 1, 'comments ignored');
+eq(parseSankeyFlows('A,B,5').length, 1, 'a missing opener is tolerated');
+eq(detectKind('sankey-beta\nA,B,1')?.id, 'sankey', 'sankey is detected as a diagram kind');
+
+eq(serialiseSankeyFlows([{ source: 'A', target: 'B', value: 2 }]), 'A,B,2', 'serialise a flow');
+eq(
+  serialiseSankeyFlows([{ source: 'A, Inc', target: 'B', value: 2.5 }]),
+  '"A, Inc",B,2.5',
+  'serialise quotes when needed',
+);
+
+const edited = setSankeyFlows(sankeySrc, [
+  { source: 'Inbound', target: 'Self-service', value: 999 },
+]);
+ok(edited.includes('Inbound,Self-service,999'), 'value rewritten into the source');
+ok(edited.includes('title: Support demand'), 'frontmatter survives a flow edit');
+ok(edited.includes('showValues: true'), 'config survives a flow edit');
+ok(edited.includes('sankey-beta'), 'the opener survives');
+ok(!edited.includes('Assisted,Resolved,520'), 'removed flows really are removed');
+eq(parseSankeyFlows(edited).length, 1, 'edited source parses back to one flow');
+// Full round trip
+eq(
+  parseSankeyFlows(setSankeyFlows(sankeySrc, flows)),
+  flows,
+  'flows round-trip through the source unchanged',
+);
+ok(setSankeyFlows('sankey-beta\n', []).includes('sankey-beta'), 'an empty flow set is still a valid diagram');
+
+// --- sankey: balance ---------------------------------------------------------
+const bal = sankeyBalance([
+  { source: 'In', target: 'Mid', value: 100 },
+  { source: 'Mid', target: 'Out', value: 100 },
+]);
+eq(bal.length, 3, 'three nodes discovered');
+eq(bal.find((b) => b.node === 'In')?.kind, 'source', 'a node with no inflow is a source');
+eq(bal.find((b) => b.node === 'Out')?.kind, 'sink', 'a node with no outflow is a sink');
+eq(bal.find((b) => b.node === 'Mid')?.kind, 'through', 'a node with both is a through node');
+eq(bal.find((b) => b.node === 'Mid')?.net, 0, 'a balanced through node nets zero');
+
+const leaky = sankeyBalance([
+  { source: 'In', target: 'Mid', value: 100 },
+  { source: 'Mid', target: 'Out', value: 70 },
+]);
+eq(leaky.find((b) => b.node === 'Mid')?.net, -30, 'an unbalanced node reports the shortfall');
+eq(sankeyBalance([]).length, 0, 'no flows, no balance rows');
+
+// --- sankey: config ----------------------------------------------------------
+const cfg = parseSankeyConfig(sankeySrc);
+eq(cfg.showValues, true, 'showValues read');
+eq(cfg.linkColor, 'gradient', 'linkColor read');
+eq(cfg.nodeAlignment, undefined, 'absent keys stay undefined');
+eq(parseSankeyConfig('sankey-beta\nA,B,1'), {}, 'no frontmatter, no config');
+
+const withCfg = setSankeyConfig(sankeySrc, { showValues: false, nodeAlignment: 'center' });
+ok(withCfg.includes('showValues: false'), 'showValues written');
+ok(withCfg.includes('nodeAlignment: center'), 'nodeAlignment written');
+ok(withCfg.includes('title: Support demand'), 'the title is preserved when config changes');
+ok(withCfg.includes('sankey-beta'), 'the diagram body is preserved');
+eq(parseSankeyFlows(withCfg).length, 3, 'flows survive a config change');
+eq(parseSankeyConfig(withCfg).showValues, false, 'config round-trips');
+// Adding config to a source that has none
+const bare = setSankeyConfig('sankey-beta\nA,B,1', { linkColor: 'source' });
+ok(bare.startsWith('---'), 'frontmatter is created when needed');
+ok(bare.includes('  sankey:'), 'nested under config: sankey:');
+eq(parseSankeyConfig(bare).linkColor, 'source', 'newly created config parses back');
+eq(parseSankeyFlows(bare).length, 1, 'the flow survives frontmatter creation');
+eq(setSankeyConfig('sankey-beta\nA,B,1', {}), 'sankey-beta\nA,B,1', 'empty config adds no frontmatter');
+
+// --- sankey: canvas size -----------------------------------------------------
+const sized = setSankeyConfig(sankeySrc, { width: 1200, height: 700 });
+ok(sized.includes('width: 1200'), 'width written into config');
+ok(sized.includes('height: 700'), 'height written into config');
+eq(parseSankeyConfig(sized).width, 1200, 'width parses back');
+eq(parseSankeyConfig(sized).height, 700, 'height parses back');
+eq(parseSankeyFlows(sized).length, 3, 'flows survive a resize');
+ok(sized.includes('linkColor: gradient'), 'existing config keys survive a resize');
+eq(parseSankeyConfig('sankey-beta\nA,B,1').width, undefined, 'no width means Mermaid’s default');
+
+eq(clampSankeySize(800, SANKEY_DEFAULT_WIDTH), 800, 'size passes through');
+eq(clampSankeySize(10, SANKEY_DEFAULT_WIDTH), SANKEY_MIN_SIZE, 'size floors');
+eq(clampSankeySize(99999, SANKEY_DEFAULT_WIDTH), SANKEY_MAX_SIZE, 'size ceils');
+eq(clampSankeySize(NaN, SANKEY_DEFAULT_WIDTH), SANKEY_DEFAULT_WIDTH, 'NaN falls back to the default');
+eq(clampSankeySize(640.7, SANKEY_DEFAULT_WIDTH), 641, 'sizes are whole pixels');
+ok(
+  setSankeyConfig(sankeySrc, { width: 99999 }).includes(`width: ${SANKEY_MAX_SIZE}`),
+  'an absurd width is clamped on the way into the source',
+);
 
 // --- theming ----------------------------------------------------------------
 const light = themeVariables(LIGHT_PALETTE);

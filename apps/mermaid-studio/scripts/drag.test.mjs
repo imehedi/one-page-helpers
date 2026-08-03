@@ -285,6 +285,128 @@ ok(
   `at 50% zoom a 50px drag moves 100 SVG units, got ${zAfter && zBefore && (Number(zAfter[1]) - Number(zBefore[1]))} (viewBox width ${vbW})`,
 );
 
+// ---------------------------------------------------------------------------
+// 7. Sankey builder: the syntax carries the data, so every control edits source
+// ---------------------------------------------------------------------------
+const sankeyReady = await render(
+  `---\ntitle: Support demand\n---\nsankey-beta\n\nInbound,Self-service,420\nInbound,Assisted,580\nAssisted,Resolved,520`,
+  'sankey',
+  '#stage .node, #stage rect', // sankey draws plain rects
+);
+ok(sankeyReady, 'sankey rendered');
+
+const builder = document.querySelector('#sankey-builder');
+ok(builder !== null && !builder.hidden, 'the builder appears for sankey diagrams');
+const flowRows = [...document.querySelectorAll('#flow-body tr')];
+ok(flowRows.length === 3, `three flow rows, got ${flowRows.length}`);
+ok(
+  (document.querySelector('#sankey-total').textContent || '').includes('3 flows'),
+  `flow count shown, got "${document.querySelector('#sankey-total').textContent}"`,
+);
+
+// Balance: Self-service takes 420 in and sends nothing on, so it is a sink;
+// Assisted takes 580 and passes 520, a 60 shortfall that must be flagged.
+const balanceText = document.querySelector('#sankey-balance').textContent || '';
+ok(balanceText.includes('Assisted'), 'balance lists the nodes');
+ok(/-60/.test(balanceText), `the 60 shortfall on Assisted is reported, got "${balanceText.trim().slice(0, 160)}"`);
+ok(document.querySelectorAll('#sankey-balance .is-leak').length === 1, 'exactly one node flagged as unbalanced');
+
+// Editing a value rewrites the source
+const valueInput = document.querySelector('#flow-body tr[data-flow="0"] .flow-val');
+valueInput.value = '999';
+valueInput.dispatchEvent(new window.Event('input', { bubbles: true }));
+ok(
+  document.querySelector('#editor').value.includes('Inbound,Self-service,999'),
+  'editing a value rewrites the CSV in the source',
+);
+ok(document.querySelector('#editor').value.includes('title: Support demand'), 'title survives the edit');
+
+// Renaming a node rewrites both places it appears in that row
+const srcInput = document.querySelector('#flow-body tr[data-flow="2"] .flow-src');
+srcInput.value = 'Agent';
+srcInput.dispatchEvent(new window.Event('input', { bubbles: true }));
+ok(document.querySelector('#editor').value.includes('Agent,Resolved,520'), 'renaming a node rewrites the row');
+
+// Add and remove
+document.querySelector('#btn-add-flow').click();
+ok([...document.querySelectorAll('#flow-body tr')].length === 4, 'a flow was added');
+document.querySelector('#flow-body tr[data-flow="3"] [data-remove]').click();
+ok([...document.querySelectorAll('#flow-body tr')].length === 3, 'the added flow was removed again');
+
+// Config controls write frontmatter
+document.querySelector('#sankey-show-values').checked = true;
+document.querySelector('#sankey-show-values').dispatchEvent(new window.Event('change', { bubbles: true }));
+ok(document.querySelector('#editor').value.includes('showValues: true'), 'showValues written to frontmatter');
+const linkSel = document.querySelector('#sankey-link-color');
+linkSel.value = 'source';
+linkSel.dispatchEvent(new window.Event('change', { bubbles: true }));
+ok(document.querySelector('#editor').value.includes('linkColor: source'), 'linkColor written');
+const alignSel = document.querySelector('#sankey-alignment');
+alignSel.value = 'center';
+alignSel.dispatchEvent(new window.Event('change', { bubbles: true }));
+const finalSource = document.querySelector('#editor').value;
+ok(finalSource.includes('nodeAlignment: center'), 'nodeAlignment written');
+ok(finalSource.includes('title: Support demand'), 'title still intact after three config changes');
+ok(finalSource.includes('Inbound,Self-service,999'), 'flow data still intact after config changes');
+
+// Canvas size: width and height go into the source as Mermaid config
+const widthInput = document.querySelector('#sankey-width');
+widthInput.value = '1400';
+widthInput.dispatchEvent(new window.Event('change', { bubbles: true }));
+ok(document.querySelector('#editor').value.includes('width: 1400'), 'width written to the source');
+const heightInput = document.querySelector('#sankey-height');
+heightInput.value = '900';
+heightInput.dispatchEvent(new window.Event('change', { bubbles: true }));
+const sized = document.querySelector('#editor').value;
+ok(sized.includes('height: 900'), 'height written to the source');
+ok(sized.includes('width: 1400'), 'width survives the height change');
+ok(sized.includes('linkColor: source'), 'earlier config survives a resize');
+ok(sized.includes('Inbound,Self-service,999'), 'flow data survives a resize');
+
+document.querySelector('#btn-sankey-grow').click();
+const grown = document.querySelector('#editor').value;
+ok(grown.includes('width: 1600') && grown.includes('height: 1000'), 'Bigger adds 200 × 100');
+
+// Out-of-range values are clamped rather than written through
+widthInput.value = '99999';
+widthInput.dispatchEvent(new window.Event('change', { bubbles: true }));
+ok(document.querySelector('#editor').value.includes('width: 4000'), 'an absurd width is clamped');
+
+// The builder must disappear for other diagram types
+await render('flowchart LR\n    A --> B', 'flowchart again', '#stage g.node');
+ok(document.querySelector('#sankey-builder').hidden, 'the builder hides for non-sankey diagrams');
+
+// ---------------------------------------------------------------------------
+// 8. Pan: dragging empty canvas scrolls rather than moving anything
+// ---------------------------------------------------------------------------
+const stageEl = document.querySelector('#stage');
+const canvasEl = document.querySelector('#stage-canvas');
+Object.defineProperty(stageEl, 'scrollLeft', { value: 0, writable: true, configurable: true });
+Object.defineProperty(stageEl, 'scrollTop', { value: 0, writable: true, configurable: true });
+
+const nodeCountBefore = document.querySelectorAll('#stage g.node').length;
+const transformsBefore = [...document.querySelectorAll('#stage g.node')].map((n) => n.getAttribute('transform'));
+const offsetsBeforePan = window.sessionStorage.getItem('mermaidstudio.v1.offsets') || '{}';
+
+pointer('pointerdown', canvasEl, 300, 300);
+pointer('pointermove', canvasEl, 240, 260);
+ok(stageEl.scrollLeft === 60, `panning scrolls right by the drag distance, got ${stageEl.scrollLeft}`);
+ok(stageEl.scrollTop === 40, `panning scrolls down by the drag distance, got ${stageEl.scrollTop}`);
+ok(stageEl.classList.contains('is-panning'), 'the panning cursor state is applied');
+pointer('pointerup', canvasEl, 240, 260);
+ok(!stageEl.classList.contains('is-panning'), 'panning state clears on release');
+
+const transformsAfter = [...document.querySelectorAll('#stage g.node')].map((n) => n.getAttribute('transform'));
+ok(
+  JSON.stringify(transformsBefore) === JSON.stringify(transformsAfter),
+  'panning moves nothing in the diagram itself',
+);
+ok(
+  (window.sessionStorage.getItem('mermaidstudio.v1.offsets') || '{}') === offsetsBeforePan,
+  'panning records no new layout offsets',
+);
+ok(document.querySelectorAll('#stage g.node').length === nodeCountBefore, 'panning does not re-render');
+
 if (failures > 0) {
   console.error(`\nDrag test: ${failures} failure(s)`);
   process.exit(1);

@@ -35,6 +35,18 @@ import {
   stepZoom,
   structuralKey,
   withTranslate,
+  SankeyConfig,
+  SankeyFlow,
+  SankeyLinkColor,
+  SankeyNodeAlignment,
+  SANKEY_DEFAULT_HEIGHT,
+  SANKEY_DEFAULT_WIDTH,
+  clampSankeySize,
+  parseSankeyConfig,
+  parseSankeyFlows,
+  sankeyBalance,
+  setSankeyConfig,
+  setSankeyFlows,
 } from './core';
 
 const SOURCE_KEY = 'mermaidstudio.v1.source';
@@ -77,6 +89,17 @@ const el = {
   btnPng: $<HTMLButtonElement>('#btn-png'),
   btnClear: $<HTMLButtonElement>('#btn-clear'),
   btnResetLayout: $<HTMLButtonElement>('#btn-reset-layout'),
+  sankeyBuilder: $<HTMLElement>('#sankey-builder'),
+  flowBody: $<HTMLTableSectionElement>('#flow-body'),
+  btnAddFlow: $<HTMLButtonElement>('#btn-add-flow'),
+  sankeyTotal: $<HTMLElement>('#sankey-total'),
+  sankeyBalanceEl: $<HTMLElement>('#sankey-balance'),
+  sankeyShowValues: $<HTMLInputElement>('#sankey-show-values'),
+  sankeyLinkColor: $<HTMLSelectElement>('#sankey-link-color'),
+  sankeyAlignment: $<HTMLSelectElement>('#sankey-alignment'),
+  sankeyWidth: $<HTMLInputElement>('#sankey-width'),
+  sankeyHeight: $<HTMLInputElement>('#sankey-height'),
+  btnSankeyGrow: $<HTMLButtonElement>('#btn-sankey-grow'),
 };
 
 // ---------------------------------------------------------------------------
@@ -216,6 +239,7 @@ async function renderDiagram(): Promise<void> {
       else applyZoom();
     }
     el.previewFoot.textContent = dragHint(kind?.label ?? null);
+    refreshSankeyBuilder();
   } catch (err) {
     if (seq !== renderSeq) return;
     el.stage.classList.remove('stale');
@@ -424,6 +448,17 @@ const CHEATS: ReadonlyArray<{ title: string; rows: ReadonlyArray<[string, string
       ['A ||--o{ B :', 'one to many'],
       ['A }o--o{ B :', 'many to many'],
       ['A ||--|| B :', 'one to one'],
+    ],
+  },
+  {
+    title: 'Sankey',
+    rows: [
+      ['sankey-beta', 'opens the diagram'],
+      ['From,To,120', 'one flow per line, no header'],
+      ['"A, Inc",B,40', 'quote a name containing a comma'],
+      ['showValues: true', 'config: print the numbers'],
+      ['linkColor: gradient', 'or source, or target'],
+      ['nodeAlignment: justify', 'or center, left, right'],
     ],
   },
   {
@@ -810,7 +845,7 @@ function svgScale(svg: SVGSVGElement): number {
 }
 
 interface DragState {
-  kind: 'node' | 'quadrant' | 'free';
+  kind: 'node' | 'quadrant' | 'free' | 'pan';
   key: string;
   startX: number;
   startY: number;
@@ -878,7 +913,19 @@ function onPointerDown(e: PointerEvent): void {
       moved: false,
     };
   } else {
-    return;
+    // Nothing grabbable under the pointer: pan the canvas instead, which is
+    // what you want once the diagram is larger than the pane.
+    drag = {
+      kind: 'pan',
+      key: '',
+      startX: e.clientX,
+      startY: e.clientY,
+      originDx: el.stage.scrollLeft,
+      originDy: el.stage.scrollTop,
+      scale: 1,
+      moved: false,
+    };
+    el.stage.classList.add('is-panning');
   }
 
   (target as Element & { setPointerCapture?: (id: number) => void }).setPointerCapture?.(e.pointerId);
@@ -888,6 +935,15 @@ function onPointerDown(e: PointerEvent): void {
 
 function onPointerMove(e: PointerEvent): void {
   if (!drag) return;
+
+  if (drag.kind === 'pan') {
+    // Pan works in screen pixels, not diagram units.
+    el.stage.scrollLeft = drag.originDx - (e.clientX - drag.startX);
+    el.stage.scrollTop = drag.originDy - (e.clientY - drag.startY);
+    drag.moved = true;
+    return;
+  }
+
   const dx = (e.clientX - drag.startX) * drag.scale;
   const dy = (e.clientY - drag.startY) * drag.scale;
   if (!drag.moved && Math.abs(dx) + Math.abs(dy) < 1) return;
@@ -905,8 +961,8 @@ function onPointerUp(): void {
   if (!drag) return;
   const finished = drag;
   drag = null;
-  el.stage.classList.remove('is-dragging');
-  if (!finished.moved) return;
+  el.stage.classList.remove('is-dragging', 'is-panning');
+  if (!finished.moved || finished.kind === 'pan') return;
 
   if (finished.kind === 'node' || finished.kind === 'free') {
     persistOffsets();
@@ -953,9 +1009,9 @@ function dragHint(kind: string | null): string {
     return `Drag to nudge${kind ? ` this ${kind.toLowerCase()}` : ''} — Mermaid has no coordinate syntax here, so moves stay in this browser and are included in exports.`;
   }
   if (freeRecs.length > 0) {
-    return `Free-form: drag any part of this ${kind ? kind.toLowerCase() : 'diagram'} — Mermaid cannot position these, so moves stay in this browser and are included in exports.`;
+    return `Free-form: drag any part of this ${kind ? kind.toLowerCase() : 'diagram'} — Mermaid cannot position these, so moves stay in this browser and are included in exports. Drag empty space to pan; drag the bottom edge to make this taller.`;
   }
-  return 'Diagrams follow the page theme.';
+  return 'Drag empty space to pan. Drag the bottom edge of this panel to make it taller.';
 }
 
 // ---------------------------------------------------------------------------
@@ -1086,6 +1142,195 @@ function toggleExpand(): void {
 }
 
 // ---------------------------------------------------------------------------
+// Sankey builder
+//
+// Sankey data lives in the syntax as `source,target,value`, so unlike a
+// flowchart this can be built and tuned structurally: every edit here rewrites
+// the source, and the source stays the single record of the diagram.
+// ---------------------------------------------------------------------------
+
+function isSankey(): boolean {
+  return detectKind(el.editor.value)?.id === 'sankey';
+}
+
+function applySource(next: string, message?: string): void {
+  if (next === el.editor.value) return;
+  el.editor.value = next;
+  el.titleInput.value = extractTitle(next) ?? el.titleInput.value;
+  updateMeta();
+  persist();
+  queueRender(60);
+  if (message) status(message);
+}
+
+function fmtValue(n: number): string {
+  return Number.isInteger(n) ? String(n) : String(Math.round(n * 100) / 100);
+}
+
+function renderFlowRows(flows: readonly SankeyFlow[]): void {
+  el.flowBody.innerHTML = flows
+    .map(
+      (f, i) => `<tr data-flow="${i}">
+      <td><input type="text" class="flow-src" value="${esc(f.source)}" aria-label="Flow ${i + 1} from"></td>
+      <td><input type="text" class="flow-tgt" value="${esc(f.target)}" aria-label="Flow ${i + 1} to"></td>
+      <td class="num"><input type="number" class="flow-val" step="any" min="0" value="${f.value}" aria-label="Flow ${i + 1} value"></td>
+      <td class="row-actions"><button type="button" class="link danger" data-remove="${i}" aria-label="Remove flow ${i + 1}">Remove</button></td>
+    </tr>`,
+    )
+    .join('');
+}
+
+function renderBalance(flows: readonly SankeyFlow[]): void {
+  const rows = sankeyBalance(flows);
+  if (rows.length === 0) {
+    el.sankeyBalanceEl.innerHTML = '';
+    return;
+  }
+  const leaks = rows.filter((r) => r.kind === 'through' && Math.abs(r.net) > 1e-9);
+  const cells = rows
+    .map((r) => {
+      const leak = r.kind === 'through' && Math.abs(r.net) > 1e-9;
+      const detail =
+        r.kind === 'source'
+          ? `out ${fmtValue(r.outflow)}`
+          : r.kind === 'sink'
+            ? `in ${fmtValue(r.inflow)}`
+            : `in ${fmtValue(r.inflow)} · out ${fmtValue(r.outflow)}`;
+      return `<span class="bal${leak ? ' is-leak' : ''}" title="${leak ? `Unbalanced by ${fmtValue(r.net)}` : ''}">
+        <b>${esc(r.node)}</b> ${detail}${leak ? ` <em>(${r.net > 0 ? '+' : ''}${fmtValue(r.net)})</em>` : ''}
+      </span>`;
+    })
+    .join('');
+
+  const note =
+    leaks.length === 0
+      ? 'Every intermediate node balances.'
+      : `${leaks.length} node${leaks.length === 1 ? '' : 's'} where flow in and out differ — usually a data slip, occasionally deliberate.`;
+
+  el.sankeyBalanceEl.innerHTML = `<p class="bal-note">${esc(note)}</p><div class="bal-list">${cells}</div>`;
+}
+
+function refreshSankeyBuilder(): void {
+  const sankey = isSankey();
+  el.sankeyBuilder.hidden = !sankey;
+  if (!sankey) return;
+
+  const source = el.editor.value;
+  const flows = parseSankeyFlows(source);
+  renderFlowRows(flows);
+  renderBalance(flows);
+
+  const total = flows.reduce((sum, f) => sum + f.value, 0);
+  el.sankeyTotal.textContent = `${flows.length} flow${flows.length === 1 ? '' : 's'} · total ${fmtValue(total)}`;
+
+  const config = parseSankeyConfig(source);
+  el.sankeyShowValues.checked = config.showValues ?? false;
+  el.sankeyLinkColor.value = config.linkColor ?? 'gradient';
+  el.sankeyAlignment.value = config.nodeAlignment ?? 'justify';
+  // Only overwrite the size boxes when they are not being typed into.
+  if (document.activeElement !== el.sankeyWidth) {
+    el.sankeyWidth.value = String(config.width ?? SANKEY_DEFAULT_WIDTH);
+  }
+  if (document.activeElement !== el.sankeyHeight) {
+    el.sankeyHeight.value = String(config.height ?? SANKEY_DEFAULT_HEIGHT);
+  }
+}
+
+function currentFlows(): SankeyFlow[] {
+  return parseSankeyFlows(el.editor.value);
+}
+
+function writeFlows(flows: readonly SankeyFlow[], message?: string): void {
+  applySource(setSankeyFlows(el.editor.value, flows), message);
+  renderBalance(flows);
+  const total = flows.reduce((sum, f) => sum + f.value, 0);
+  el.sankeyTotal.textContent = `${flows.length} flow${flows.length === 1 ? '' : 's'} · total ${fmtValue(total)}`;
+}
+
+function writeSankeyConfig(patch: SankeyConfig): void {
+  // setSankeyConfig merges the patch over the existing config for us.
+  applySource(setSankeyConfig(el.editor.value, patch));
+}
+
+function wireSankeyBuilder(): void {
+  // Text and value edits: rewrite the row in place, keeping focus usable.
+  el.flowBody.addEventListener('input', (e) => {
+    const input = e.target as HTMLInputElement;
+    const row = input.closest<HTMLElement>('[data-flow]');
+    if (!row) return;
+    const index = Number(row.dataset.flow);
+    const flows = currentFlows();
+    const flow = flows[index];
+    if (!flow) return;
+
+    if (input.classList.contains('flow-src')) flow.source = input.value;
+    else if (input.classList.contains('flow-tgt')) flow.target = input.value;
+    else if (input.classList.contains('flow-val')) {
+      const v = Number(input.value);
+      if (!Number.isFinite(v) || v < 0) return; // ignore mid-typing rubbish
+      flow.value = v;
+    } else return;
+
+    // An empty name would drop the row from the source and steal focus.
+    if (flow.source.trim() === '' || flow.target.trim() === '') return;
+    writeFlows(flows);
+  });
+
+  el.flowBody.addEventListener('click', (e) => {
+    const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-remove]');
+    if (!btn) return;
+    const index = Number(btn.dataset.remove);
+    const flows = currentFlows();
+    if (index < 0 || index >= flows.length) return;
+    const [removed] = flows.splice(index, 1);
+    writeFlows(flows, removed ? `Removed ${removed.source} → ${removed.target}` : 'Flow removed');
+    refreshSankeyBuilder();
+  });
+
+  el.btnAddFlow.addEventListener('click', () => {
+    const flows = currentFlows();
+    const last = flows[flows.length - 1];
+    flows.push({ source: last?.target ?? 'Source', target: 'Target', value: 10 });
+    writeFlows(flows, 'Flow added');
+    refreshSankeyBuilder();
+    const inputs = el.flowBody.querySelectorAll<HTMLInputElement>('tr:last-child .flow-tgt');
+    inputs[0]?.focus();
+    inputs[0]?.select();
+  });
+
+  el.sankeyShowValues.addEventListener('change', () =>
+    writeSankeyConfig({ showValues: el.sankeyShowValues.checked }),
+  );
+  el.sankeyLinkColor.addEventListener('change', () =>
+    writeSankeyConfig({ linkColor: el.sankeyLinkColor.value as SankeyLinkColor }),
+  );
+  el.sankeyAlignment.addEventListener('change', () =>
+    writeSankeyConfig({ nodeAlignment: el.sankeyAlignment.value as SankeyNodeAlignment }),
+  );
+
+  // Canvas size. Mermaid lays the sankey out inside these bounds, so widening
+  // it spreads the columns rather than just scaling the picture up.
+  const commitSize = (): void => {
+    writeSankeyConfig({
+      width: clampSankeySize(Number(el.sankeyWidth.value), SANKEY_DEFAULT_WIDTH),
+      height: clampSankeySize(Number(el.sankeyHeight.value), SANKEY_DEFAULT_HEIGHT),
+    });
+  };
+  el.sankeyWidth.addEventListener('change', commitSize);
+  el.sankeyHeight.addEventListener('change', commitSize);
+
+  el.btnSankeyGrow.addEventListener('click', () => {
+    const config = parseSankeyConfig(el.editor.value);
+    const width = clampSankeySize((config.width ?? SANKEY_DEFAULT_WIDTH) + 200, SANKEY_DEFAULT_WIDTH);
+    const height = clampSankeySize((config.height ?? SANKEY_DEFAULT_HEIGHT) + 100, SANKEY_DEFAULT_HEIGHT);
+    el.sankeyWidth.value = String(width);
+    el.sankeyHeight.value = String(height);
+    writeSankeyConfig({ width, height });
+    status(`Canvas ${width} × ${height}`);
+  });
+}
+
+// ---------------------------------------------------------------------------
 // Theme
 // ---------------------------------------------------------------------------
 
@@ -1145,6 +1390,9 @@ function wireEvents(): void {
     persist();
     if (activeStarterId !== null) markActiveStarter(null);
     queueRender();
+    // Keep the builder in step with hand edits, without waiting for a render.
+    if (isSankey()) refreshSankeyBuilder();
+    else el.sankeyBuilder.hidden = true;
   });
 
   el.editor.addEventListener('keydown', (e) => {
@@ -1252,6 +1500,7 @@ syncThemeButton();
 syncExpandButton();
 configureMermaid();
 wireEvents();
+wireSankeyBuilder();
 
 const savedOffsets = readStored(OFFSETS_KEY);
 if (savedOffsets) offsets = parseOffsets(savedOffsets);

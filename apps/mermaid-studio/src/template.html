@@ -126,6 +126,60 @@
         <p class="pane-foot" id="preview-foot">Diagrams follow the page theme.</p>
       </section>
 
+      <section class="pane pane-builder" id="sankey-builder" aria-labelledby="builder-title" hidden>
+        <div class="pane-head">
+          <h3 id="builder-title">Sankey builder</h3>
+          <div class="pane-head-right">
+            <p class="pane-meta" id="sankey-total">&nbsp;</p>
+          </div>
+        </div>
+        <div class="builder-body">
+          <div class="builder-controls">
+            <label class="check"><input type="checkbox" id="sankey-show-values"> Show values</label>
+            <label class="inline-field">Link colour
+              <select id="sankey-link-color">
+                <option value="gradient">gradient</option>
+                <option value="source">source</option>
+                <option value="target">target</option>
+              </select>
+            </label>
+            <label class="inline-field">Alignment
+              <select id="sankey-alignment">
+                <option value="justify">justify</option>
+                <option value="center">center</option>
+                <option value="left">left</option>
+                <option value="right">right</option>
+              </select>
+            </label>
+            <label class="inline-field">Width
+              <input type="number" id="sankey-width" min="200" max="4000" step="20" value="600">
+            </label>
+            <label class="inline-field">Height
+              <input type="number" id="sankey-height" min="200" max="4000" step="20" value="400">
+            </label>
+            <button type="button" class="btn btn-small" id="btn-sankey-grow" title="Add 200 × 100 to the canvas">Bigger</button>
+          </div>
+
+          <div class="table-scroll">
+            <table class="flow-table">
+              <caption class="sr-only">Sankey flows</caption>
+              <thead>
+                <tr>
+                  <th scope="col">From</th>
+                  <th scope="col">To</th>
+                  <th scope="col" class="num">Value</th>
+                  <th scope="col"><span class="sr-only">Actions</span></th>
+                </tr>
+              </thead>
+              <tbody id="flow-body"></tbody>
+            </table>
+          </div>
+          <button type="button" class="btn btn-small" id="btn-add-flow">Add flow</button>
+
+          <div class="balance" id="sankey-balance"></div>
+        </div>
+      </section>
+
       <section class="pane pane-editor" aria-labelledby="editor-title">
         <div class="pane-head">
           <h3 id="editor-title">Source</h3>

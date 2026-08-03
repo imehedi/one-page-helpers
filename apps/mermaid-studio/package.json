@@ -5,6 +5,7 @@
   "type": "module",
   "description": "Single-file Mermaid diagram studio. Mermaid is vendored into the build, so the app runs with no network at all.",
   "scripts": {
+    "dev": "node ../../scripts/dev.mjs --app mermaid-studio",
     "typecheck": "tsc --noEmit",
     "test": "node build.mjs --test && node dist/core.test.cjs && node scripts/parse-starters.mjs",
     "build": "node build.mjs",

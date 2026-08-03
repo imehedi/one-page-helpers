@@ -30,12 +30,33 @@ mehedi.me blue signature, alternating bands, and the shared light/dark toggle.
 - **Zoom**: in, out, 100%, and fit-to-pane, plus `Ctrl`/`Cmd` + wheel. New diagrams
   fit automatically until you choose a zoom of your own. Dragging stays pixel-accurate
   at any zoom, and exports always render at natural resolution regardless of it.
+- **Pan and resize**: drag empty canvas to pan around a diagram larger than the
+  pane, and drag the bottom edge of the preview to make it taller. Panning never
+  touches the diagram — it records no layout offsets and triggers no re-render.
+- **Sankey builder.** Sankey is the other diagram type whose syntax carries data
+  (`source,target,value`), so it gets a structured editor rather than just a
+  text box. It appears automatically for `sankey-beta` sources and offers:
+  - an editable flow table — add, remove, rename, re-value — writing straight
+    back to the CSV in the source;
+  - the config Mermaid supports, as controls: show values, link colour
+    (source / target / gradient), node alignment (justify / center / left / right),
+    written into the `config: sankey:` frontmatter;
+  - **canvas width and height** (Mermaid's own `sankey.width` / `sankey.height`,
+    default 600 × 400), with a "Bigger" button. Widening spreads the columns
+    apart rather than just scaling the picture, which is how you unpick a
+    crowded flow;
+  - a **balance check**: totals in and out for every node, flagging any
+    intermediate node where they differ. That mismatch is the commonest mistake
+    when building a flow diagram by hand, and it is invisible in the rendered
+    picture — the ribbon just silently narrows.
+
+  Names containing commas or quotes are handled per Mermaid's CSV rules.
 - **Themed diagrams**: Mermaid's theme variables are generated from the app's own
   palette, so diagrams match the page in both light and dark mode instead of
   arriving from a different design system.
 - **Starters** for the diagrams that get drawn in real conversations: system
   context, request sequence, lifecycle states, data model, user journey, delivery
-  plan, prioritisation grid, mind map.
+  plan, prioritisation grid, flow volumes (Sankey), mind map.
 - **Syntax reference** covering the forms that account for most diagrams.
 - **Export**: `.mmd` source, `.svg`, or `.png` rasterised at 2× with a painted
   background.
