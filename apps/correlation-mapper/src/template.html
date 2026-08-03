@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Correlation Mapper</title>
+<meta name="description" content="Upload any table of source, target and value. Explore it as a network, chord, bundle, sunburst, and a structural analysis. Nothing leaves your browser.">
+<meta name="theme-color" content="#1e3a6e">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231e3a6e'/%3E%3Cg fill='none' stroke='%23ffffff' stroke-width='1.8'%3E%3Ccircle cx='10' cy='11' r='2.6'/%3E%3Ccircle cx='22' cy='9' r='2.2'/%3E%3Ccircle cx='21' cy='22' r='2.6'/%3E%3Cpath d='M12.4 12.2 19 20M12.2 10.2 19.6 9.3M21.6 11.4 21.2 19.4'/%3E%3C/g%3E%3C/svg%3E">
+<!-- Google tag (gtag.js) -->
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-PNL7YF93WL"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+  gtag('config', 'G-PNL7YF93WL');
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Ubuntu:wght@400;500;700&family=Ubuntu+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/*__CSS__*/
+</style>
+</head>
+<script>
+// Applied before first paint so the page never flashes the wrong theme.
+(function () {
+  try {
+    var saved = localStorage.getItem('slacalc.theme');
+    var dark = saved ? saved === 'dark'
+      : window.matchMedia('(prefers-color-scheme: dark)').matches;
+    if (dark) document.documentElement.setAttribute('data-theme', 'dark');
+  } catch (e) { /* storage blocked; light theme is a fine default */ }
+})();
+</script>
+<body>
+
+<header class="masthead">
+  <div class="brand">
+    <svg class="mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+      <rect width="32" height="32" rx="7" class="mark-bg"/>
+      <g fill="none" class="mark-line" stroke-width="1.8">
+        <circle cx="10" cy="11" r="2.6"/><circle cx="22" cy="9" r="2.2"/><circle cx="21" cy="22" r="2.6"/>
+        <path d="M12.4 12.2 19 20M12.2 10.2 19.6 9.3M21.6 11.4 21.2 19.4"/>
+      </g>
+    </svg>
+    <div>
+      <h1>Correlation Mapper</h1>
+      <p class="tagline">Any source, target and value — five ways to look at it</p>
+    </div>
+  </div>
+  <div class="masthead-actions">
+    <button type="button" class="btn btn-icon" id="btn-theme" aria-label="Switch to dark theme" title="Switch theme">
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" width="17" height="17">
+        <g class="ico-sun" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <circle cx="12" cy="12" r="4.2"/>
+          <path d="M12 2.6v2.2M12 19.2v2.2M2.6 12h2.2M19.2 12h2.2M5.4 5.4l1.6 1.6M17 17l1.6 1.6M18.6 5.4L17 7M7 17l-1.6 1.6"/>
+        </g>
+        <path class="ico-moon" d="M20 14.2A8.2 8.2 0 0 1 9.8 4a8.4 8.4 0 1 0 10.2 10.2z" fill="currentColor"/>
+      </svg>
+    </button>
+    <button type="button" class="btn" id="btn-sample">Load sample</button>
+    <button type="button" class="btn" id="btn-svg" disabled>SVG</button>
+    <button type="button" class="btn" id="btn-csv" disabled>Analysis CSV</button>
+    <button type="button" class="btn" id="btn-clear" disabled>Clear</button>
+  </div>
+</header>
+
+<main>
+  <section class="band band-a data" aria-labelledby="data-title">
+  <div class="band-inner">
+    <div class="sec-head">
+      <div>
+        <h2 id="data-title">Data</h2>
+        <p class="sec-sub">Drop in a CSV, TSV or Excel file with at least three columns, then say which are the two ends of a relationship and which is the number. Everything is read in this browser; nothing is uploaded.</p>
+      </div>
+      <div class="data-actions">
+        <button type="button" class="btn btn-primary" id="btn-file">Choose file</button>
+        <input type="file" id="file-input" accept=".csv,.tsv,.txt,.xlsx,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+      </div>
+    </div>
+
+    <div class="dropzone" id="dropzone">
+      <p class="drop-title">Drop a file here</p>
+      <p class="drop-sub">or choose one above &mdash; CSV, TSV or .xlsx, three columns or more</p>
+    </div>
+
+    <div class="mapper" id="mapper" hidden>
+      <div class="map-ask" id="map-ask">
+        <p class="ask-title" id="ask-title">Which columns describe the pair?</p>
+        <p class="ask-sub">Your file has been read. Choose the two ends of each relationship and the number that connects them. Best guesses are pre-selected from the headers &mdash; change any that are wrong.</p>
+      </div>
+      <div class="map-grid">
+        <label class="field"><span>Source</span>
+          <select id="col-source"></select>
+          <span class="field-hint" id="hint-source"></span>
+        </label>
+        <label class="field"><span>Destination</span>
+          <select id="col-target"></select>
+          <span class="field-hint" id="hint-target"></span>
+        </label>
+        <label class="field"><span>Connection count</span>
+          <select id="col-value"></select>
+          <span class="field-hint" id="hint-value"></span>
+        </label>
+        <label class="field"><span>Group names by</span>
+          <select id="col-group">
+            <option value="auto">Detect automatically</option>
+            <option value="">No grouping</option>
+            <option value="/">Split on /</option>
+            <option value=".">Split on .</option>
+            <option value=":">Split on :</option>
+            <option value="_">Split on _</option>
+            <option value=" - ">Split on -</option>
+          </select>
+          <span class="field-hint">Optional. Colours and groups the views.</span>
+        </label>
+      </div>
+      <div class="map-confirm">
+        <button type="button" class="btn btn-primary" id="btn-build">Map these columns</button>
+        <p class="map-status" id="map-status"></p>
+      </div>
+      <div class="table-scroll">
+        <table class="preview-table">
+          <caption class="sr-only">First rows of the uploaded file</caption>
+          <thead id="preview-head"></thead>
+          <tbody id="preview-body"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  </section>
+
+  <section class="band band-b viz" aria-labelledby="viz-title">
+  <div class="band-inner">
+    <div class="sec-head">
+      <div>
+        <h2 id="viz-title">Views</h2>
+        <p class="sec-sub" id="view-blurb">Load some data to begin.</p>
+      </div>
+      <div class="view-controls">
+        <div class="segmented" role="tablist" aria-label="View" id="view-tabs">
+          <button type="button" role="tab" data-view="network" aria-selected="true">Network</button>
+          <button type="button" role="tab" data-view="chord" aria-selected="false" tabindex="-1">Chord</button>
+          <button type="button" role="tab" data-view="bundle" aria-selected="false" tabindex="-1">Bundle</button>
+          <button type="button" role="tab" data-view="sunburst" aria-selected="false" tabindex="-1">Sunburst</button>
+          <button type="button" role="tab" data-view="analysis" aria-selected="false" tabindex="-1">Analysis</button>
+        </div>
+        <div class="segmented small" id="sun-dir" hidden role="group" aria-label="Sunburst direction">
+          <button type="button" data-dir="in" aria-pressed="true">Inbound</button>
+          <button type="button" data-dir="out" aria-pressed="false">Outbound</button>
+        </div>
+        <div class="zoom" id="zoom-controls" role="group" aria-label="Zoom">
+          <button type="button" class="btn btn-icon" id="btn-zoom-out" aria-label="Zoom out" title="Zoom out">
+            <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none"
+              stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14"/></svg>
+          </button>
+          <button type="button" class="btn btn-zoom-level" id="btn-zoom-reset"
+            title="Reset to 100%, or fit if already there">100%</button>
+          <button type="button" class="btn btn-icon" id="btn-zoom-in" aria-label="Zoom in" title="Zoom in">
+            <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none"
+              stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+          </button>
+          <button type="button" class="btn btn-icon" id="btn-zoom-fit" aria-label="Fit to the canvas" title="Fit">
+            <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none"
+              stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 9V4h5M20 9V4h-5M20 15v5h-5M4 15v5h5"/></svg>
+          </button>
+          <button type="button" class="btn btn-icon" id="btn-expand"
+            aria-label="Expand the canvas to full screen" aria-pressed="false" title="Full screen">
+            <svg viewBox="0 0 24 24" aria-hidden="true" width="16" height="16"
+              fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path class="ico-expand" d="M9 4H4v5M15 4h5v5M15 20h5v-5M9 20H4v-5"/>
+              <path class="ico-collapse" d="M4 9h5V4M20 9h-5V4M20 15h-5v5M4 15h5v5"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="stage" id="stage">
+      <svg id="canvas" role="img" aria-label="Diagram"></svg>
+      <div class="stage-empty" id="stage-empty">
+        <p>No data yet.</p>
+        <p class="dim">Choose a file above, or load the sample to see how it works.</p>
+      </div>
+      <div class="analysis-pane" id="analysis-pane" hidden></div>
+    </div>
+    <p class="stage-foot" id="stage-foot">&nbsp;</p>
+  </div>
+  </section>
+</main>
+
+<footer>
+  <p>Files are read in this browser with no upload and no network call; D3 is bundled into the page. Your data
+  lives in the tab only and is gone when you close it.</p>
+  <p>Counts are summed for repeated pairs. Rows where either end is blank, or the value is not a number, are skipped and reported.</p>
+  <p class="build"><span class="version">local build</span></p>
+</footer>
+
+<p class="status" id="status" role="status" aria-live="polite"></p>
+
+<script>
+/*__JS__*/
+</script>
+</body>
+</html>

@@ -1,0 +1,24 @@
+{
+  "name": "correlation-mapper",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Upload any table of source, target and value; explore it as a network, chord, bundle, sunburst and structural analysis. D3 is vendored, so it runs with no network.",
+  "scripts": {
+    "dev": "node ../../scripts/dev.mjs --app correlation-mapper",
+    "typecheck": "tsc --noEmit",
+    "test": "node build.mjs --test && node dist/core.test.cjs",
+    "build": "node build.mjs",
+    "smoke": "node scripts/smoke.mjs",
+    "all": "npm run typecheck && npm run test && npm run build && npm run smoke"
+  },
+  "devDependencies": {
+    "@types/d3": "^7.4.3",
+    "esbuild": "^0.23.0",
+    "jsdom": "^30.0.1",
+    "typescript": "^5.5.0"
+  },
+  "dependencies": {
+    "d3": "^7.9.0"
+  }
+}
