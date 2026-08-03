@@ -1,0 +1,13 @@
+{
+  "name": "one-page-helpers",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Offline, re-usable one-page tools. Repo-level scripts; each helper builds itself under apps/.",
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build": "node scripts/build-all.mjs",
+    "test": "node scripts/version.test.mjs && node scripts/dev.test.mjs && node scripts/build-all.mjs --test",
+    "version:next": "node scripts/next-version.mjs --json"
+  }
+}

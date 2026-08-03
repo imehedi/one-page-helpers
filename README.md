@@ -14,6 +14,7 @@ Ideas where unique, are shared free of cost and liability. You are welcome to us
 | --- | --- | --- |
 | Error-Budget Workbench | `apps/error-budget/` | SLA and error-budget maths with session-scoped service tiers and Excel import |
 | Mermaid Studio | `apps/mermaid-studio/` | Live Mermaid editor with starters, syntax reference and SVG/PNG export; Mermaid is vendored, so it works offline |
+| Correlation Mapper | `apps/correlation-mapper/` | Upload any source/target/value table and explore it as a network, chord, bundle, sunburst and structural analysis; D3 is vendored |
 
 ## Repository layout
 
@@ -71,6 +72,26 @@ node scripts/version.test.mjs          # 32 checks over the release tooling
 3. Push; the workflow picks up any `apps/*/package.json` automatically.
 
 ## Local development
+
+```sh
+npm run dev                 # serve everything on http://localhost:5173, rebuild on save
+cd apps/mermaid-studio && npm run dev   # or scope it to one helper
+```
+
+The dev server serves the site exactly as it deploys — landing page at `/`, each
+helper at `/apps/<name>/` — watches that app's `src/`, rebuilds on save, and
+reloads the page. Live-reload is injected on the way out, so the committed
+`index.html` never carries dev-only code. It has no dependencies of its own:
+just node's `http` and `fs.watch`.
+
+Other repo-level scripts:
+
+```sh
+npm run build     # build every app
+npm test          # release tooling tests + every app's full gate
+```
+
+Or work inside a single app:
 
 ```sh
 cd apps/error-budget
