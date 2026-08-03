@@ -37,7 +37,9 @@ if (args.has('--test')) {
     logLevel: 'warning',
     define: { __TEMPLATE_B64__: JSON.stringify(templateXlsx.toString('base64')) },
   });
-  const js = result.outputFiles[0].text;
+  // Escaping "</script" is a no-op inside JS literals, and stops a stray
+  // occurrence from closing the inline script tag early.
+  const js = result.outputFiles[0].text.replace(/<\/(script)/gi, '<\\/$1');
   const css = await readFile('src/styles.css', 'utf8');
   const tpl = await readFile('src/template.html', 'utf8');
 

@@ -5,6 +5,7 @@
   "type": "module",
   "description": "Single-file SLA and error-budget workbench. TypeScript source compiled and inlined into one self-contained index.html.",
   "scripts": {
+    "dev": "node ../../scripts/dev.mjs --app error-budget",
     "typecheck": "tsc --noEmit",
     "test": "node build.mjs --test && node dist/core.test.cjs && node dist/xlsx.test.cjs",
     "build": "node build.mjs",
