@@ -13,11 +13,11 @@
     "all": "npm run typecheck && npm run test && npm run build && npm run smoke"
   },
   "devDependencies": {
-    "esbuild": "^0.28.1",
+    "esbuild": "^0.28.2",
     "jsdom": "^30.0.1",
     "typescript": "^5.5.0"
   },
   "dependencies": {
-    "mermaid": "^11.4.0"
+    "mermaid": "^11.16.1"
   }
 }
